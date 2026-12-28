@@ -556,6 +556,17 @@
               <div class="sensor-name">5. Proximity</div>
               <div class="hint" id="st-prox">Deteksi otomatis hardware / fallback</div>
             </div>
+
+
+            <label class="switch"><input type="checkbox" id="en-prox" onchange="onSensorToggle('prox')"><span class="slider"></span></label>
+          </div>
+          <div class="meter-track"><div class="meter-fill" id="mf-prox"></div><div class="meter-thresh" id="mt-prox" style="left:70%"></div></div>
+          <div class="sensor-meta"><span>Status: <b id="mv-prox">JAUH</b></span><span id="proxSrcBadge">Mode: Auto</span></div>
+          <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
+            <button class="btn xs ghost" onclick="setSimProximity(true)">Simulasi Dekat</button>
+            <button class="btn xs ghost" onclick="setSimProximity(false)">Simulasi Jauh</button>
+          </div>
+        </div>
 <!-- SENTINEL_BAPERAN_BLOCK -->
 <div id="sentinel-baperan-panel" style="display:block !important;visibility:visible !important;margin:12px 0;padding:12px;border:1px solid #f43f5e;border-radius:10px;background:#0f172a;color:#e2e8f0;font-family:sans-serif;">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -602,16 +613,6 @@
 })();
 </script>
 <!-- /SENTINEL_BAPERAN_BLOCK -->
-
-            <label class="switch"><input type="checkbox" id="en-prox" onchange="onSensorToggle('prox')"><span class="slider"></span></label>
-          </div>
-          <div class="meter-track"><div class="meter-fill" id="mf-prox"></div><div class="meter-thresh" id="mt-prox" style="left:70%"></div></div>
-          <div class="sensor-meta"><span>Status: <b id="mv-prox">JAUH</b></span><span id="proxSrcBadge">Mode: Auto</span></div>
-          <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
-            <button class="btn xs ghost" onclick="setSimProximity(true)">Simulasi Dekat</button>
-            <button class="btn xs ghost" onclick="setSimProximity(false)">Simulasi Jauh</button>
-          </div>
-        </div>
       </div>
     </div>
 
