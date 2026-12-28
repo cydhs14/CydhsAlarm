@@ -332,7 +332,7 @@ class MainActivity : Activity(), SensorEventListener {
             if (mag >= baperanThreshold && now - lastBaperanMs > 800L) {
                 lastBaperanMs = now
                 runOnUiThread {
-                    webView.evaluateJavascript("window.onBaperanTriggered && window.onBaperanTriggered(" + mag + ");", null)
+                    runOnUiThread { webView.evaluateJavascript("window.onBaperanTriggered && window.onBaperanTriggered(" + mag + ");", null) }
                 }
             }
             return
@@ -565,8 +565,6 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
     }
-}
-
 
     private fun registerBaperan(enable: Boolean) {
         val sm = sensorManager ?: return
@@ -579,3 +577,4 @@ class MainActivity : Activity(), SensorEventListener {
             baperanRegistered = false
         }
     }
+}
