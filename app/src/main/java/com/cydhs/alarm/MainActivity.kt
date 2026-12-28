@@ -59,6 +59,10 @@ class MainActivity : Activity(), SensorEventListener {
     private var sensorManager: SensorManager? = null
     private var proximitySensor: Sensor? = null
     private var proximityRegistered = false
+    private var baperanSensor: Sensor? = null
+    private var baperanRegistered = false
+    private var baperanThreshold = 0.1f
+    private var lastBaperanMs = 0L
 
     @Volatile
     private var alarmState: String = "IDLE"
@@ -84,6 +88,8 @@ class MainActivity : Activity(), SensorEventListener {
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        baperanSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
         rootContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#050A14"))
@@ -317,7 +323,21 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type != Sensor.TYPE_PROXIMITY) return
+        val type = event?.sensor?.type ?: return
+        if (type == Sensor.TYPE_LINEAR_ACCELERATION || type == Sensor.TYPE_ACCELEROMETER) {
+            if (!baperanRegistered) return
+            val v = event.values ?: return
+            val mag = kotlin.math.sqrt((v[0]*v[0] + v[1]*v[1] + v[2]*v[2]).toDouble()).toFloat()
+            val now = System.currentTimeMillis()
+            if (mag >= baperanThreshold && now - lastBaperanMs > 800L) {
+                lastBaperanMs = now
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onBaperanTriggered && window.onBaperanTriggered(" + mag + ");", null)
+                }
+            }
+            return
+        }
+        if (type != Sensor.TYPE_PROXIMITY) return
         val distance = event.values.getOrNull(0) ?: return
         val maxRange = proximitySensor?.maximumRange ?: 5f
         val isNear = distance < maxRange && distance < 5f
@@ -383,6 +403,19 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun setProximityEnabled(enabled: Boolean) {
             runOnUiThread { registerProximity(enabled) }
+
+        @JavascriptInterface
+        fun hasBaperanSensor(): Boolean = baperanSensor != null
+
+        @JavascriptInterface
+        fun setBaperanEnabled(enabled: Boolean) {
+            runOnUiThread { registerBaperan(enabled) }
+        }
+
+        @JavascriptInterface
+        fun setBaperanSensitivity(threshold: Float) {
+            baperanThreshold = threshold.coerceIn(0.05f, 2.0f)
+        }
         }
 
         @JavascriptInterface
@@ -533,3 +566,16 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 }
+
+
+    private fun registerBaperan(enable: Boolean) {
+        val sm = sensorManager ?: return
+        val bs = baperanSensor ?: return
+        if (enable && !baperanRegistered) {
+            sm.registerListener(this, bs, SensorManager.SENSOR_DELAY_GAME)
+            baperanRegistered = true
+        } else if (!enable && baperanRegistered) {
+            sm.unregisterListener(this, bs)
+            baperanRegistered = false
+        }
+    }

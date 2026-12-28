@@ -2509,5 +2509,18 @@
   init();
 })();
 </script>
+
+<script>
+window.onBaperanTriggered = (mag) => {
+  if (typeof triggerAlarm === "function") {
+    triggerAlarm("SENSOR_BAPERAN", "Gerak terdeteksi (" + Number(mag).toFixed(2) + ")");
+  }
+};
+if (window.CydhsNative && window.CydhsNative.hasBaperanSensor && window.CydhsNative.hasBaperanSensor()) {
+  window.CydhsNative.setBaperanSensitivity(0.1);
+  window.CydhsNative.setBaperanEnabled(true);
+}
+</script>
+
 </body>
 </html>
