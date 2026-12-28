@@ -556,6 +556,8 @@
               <div class="sensor-name">5. Proximity</div>
               <div class="hint" id="st-prox">Deteksi otomatis hardware / fallback</div>
             </div>
+
+
             <label class="switch"><input type="checkbox" id="en-prox" onchange="onSensorToggle('prox')"><span class="slider"></span></label>
           </div>
           <div class="meter-track"><div class="meter-fill" id="mf-prox"></div><div class="meter-thresh" id="mt-prox" style="left:70%"></div></div>
@@ -565,6 +567,52 @@
             <button class="btn xs ghost" onclick="setSimProximity(false)">Simulasi Jauh</button>
           </div>
         </div>
+<!-- SENTINEL_BAPERAN_BLOCK -->
+<div id="sentinel-baperan-panel" style="display:block !important;visibility:visible !important;margin:12px 0;padding:12px;border:1px solid #f43f5e;border-radius:10px;background:#0f172a;color:#e2e8f0;font-family:sans-serif;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+    <div>
+      <div style="font-weight:700;">6. Baperan (Ultra / Gempa)</div>
+      <div style="font-size:12px;opacity:0.85;">Gerak dikit langsung bunyi (default 0.10)</div>
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+      <input type="checkbox" id="baperanEnabledCb" checked />
+      <span>Aktif</span>
+    </label>
+  </div>
+  <div style="margin-top:8px;display:flex;align-items:center;gap:10px;">
+    <input type="range" id="baperanRange" min="0.05" max="1.0" step="0.05" value="0.10" style="flex:1;" />
+    <span id="baperanVal" style="min-width:42px;text-align:right;font-variant-numeric:tabular-nums;">0.10</span>
+  </div>
+</div>
+<script>
+(function () {
+  const cb = document.getElementById("baperanEnabledCb");
+  const rng = document.getElementById("baperanRange");
+  const lbl = document.getElementById("baperanVal");
+  window.onBaperanTriggered = (mag) => {
+    const info = "Gempa/gerak terdeteksi (" + Number(mag || 0).toFixed(2) + ")";
+    if (typeof triggerAlarm === "function") triggerAlarm("SENSOR_BAPERAN", info);
+    else if (window.CydhsNative && typeof window.CydhsNative.setAlarmState === "function") {
+      window.CydhsNative.setAlarmState("TRIGGERED", "6. BAPERAN", info);
+    }
+  };
+  function syncBaperan() {
+    const native = window.CydhsNative;
+    const enabled = !!(cb && cb.checked);
+    const val = rng ? parseFloat(rng.value) : 0.1;
+    if (lbl) lbl.textContent = val.toFixed(2);
+    if (native && typeof native.hasBaperanSensor === "function" && native.hasBaperanSensor()) {
+      if (typeof native.setBaperanSensitivity === "function") native.setBaperanSensitivity(val);
+      if (typeof native.setBaperanEnabled === "function") native.setBaperanEnabled(enabled);
+    }
+  }
+  if (cb) cb.addEventListener("change", syncBaperan);
+  if (rng) rng.addEventListener("input", syncBaperan);
+  window.addEventListener("load", syncBaperan);
+  syncBaperan();
+})();
+</script>
+<!-- /SENTINEL_BAPERAN_BLOCK -->
       </div>
     </div>
 
@@ -2509,5 +2557,6 @@
   init();
 })();
 </script>
+
 </body>
 </html>
