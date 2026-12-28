@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#FF050A14</color>
+    <color name="bg_panel">#FF0A1628</color>
+    <color name="accent_blue">#FF00B4FF</color>
+    <color name="danger_red">#FFFF3355</color>
+</resources>

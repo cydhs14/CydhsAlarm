@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="id" class="no-tailwind">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#050a14" />
+<title>CydhsAlarm — Sentinel & Player</title>
+<style>
+  :root {
+    --hue: 198;
+    --bg: #050a14;
+    --bg2: #081224;
+    --panel: rgba(11, 22, 42, 0.92);
+    --panel-alt: rgba(16, 30, 56, 0.85);
+    --border: hsla(var(--hue), 90%, 60%, 0.24);
+    --border-strong: hsla(var(--hue), 95%, 62%, 0.55);
+    --accent: hsl(var(--hue), 100%, 56%);
+    --accent-soft: hsla(var(--hue), 100%, 56%, 0.16);
+    --accent-glow: hsla(var(--hue), 100%, 56%, 0.35);
+    --text: #eaf3ff;
+    --muted: #8ea4c7;
+    --ok: #22e58b;
+    --warn: #ffb020;
+    --danger: #ff3355;
+    --danger-soft: rgba(255, 51, 85, 0.18);
+    --radius: 14px;
+    --radius-sm: 10px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(circle at 18% 0%, hsla(var(--hue), 85%, 22%, 0.32), transparent 50%),
+                radial-gradient(circle at 90% 100%, rgba(255, 51, 85, 0.1), transparent 45%),
+                var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  /* .no-tailwind utility fallback helpers */
+  .no-tailwind .hidden { display: none !important; }
+  .no-tailwind .flex { display: flex; }
+  .no-tailwind .grid { display: grid; }
+  .no-tailwind .wrap { flex-wrap: wrap; }
+  .no-tailwind .items-center { align-items: center; }
+  .no-tailwind .justify-between { justify-content: space-between; }
+  .no-tailwind .gap-1 { gap: 4px; }
+  .no-tailwind .gap-2 { gap: 8px; }
+  .no-tailwind .gap-3 { gap: 12px; }
+  .no-tailwind .w-full { width: 100%; }
+  .no-tailwind .mt-2 { margin-top: 8px; }
+  .no-tailwind .mt-3 { margin-top: 12px; }
+  .no-tailwind .mb-2 { margin-bottom: 8px; }
+
+  body.flash-alert {
+    animation: bgFlash 0.32s infinite alternate;
+  }
+  @keyframes bgFlash {
+    from { background: #140208; }
+    to { background: #5a0018; }
+  }
+
+  header.topbar {
+    position: sticky; top: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px;
+    background: rgba(5, 10, 20, 0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, hsla(var(--hue), 100%, 55%, 0.25), rgba(5, 10, 20, 0.95));
+    border: 1px solid var(--border-strong);
+    display: grid; place-items: center;
+    box-shadow: 0 0 14px var(--accent-glow);
+    flex-shrink: 0;
+  }
+  .brand-title { font-weight: 800; font-size: 15px; letter-spacing: 0.4px; }
+  .brand-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .pill-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .badge {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px;
+    padding: 3px 8px; border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.ok { color: var(--ok); border-color: rgba(34, 229, 139, 0.45); background: rgba(34, 229, 139, 0.12); }
+  .badge.warn { color: var(--warn); border-color: rgba(255, 176, 32, 0.45); background: rgba(255, 176, 32, 0.14); }
+  .badge.danger { color: #fff; border-color: var(--danger); background: var(--danger); }
+  .badge.accent { color: var(--accent); border-color: var(--border-strong); background: var(--accent-soft); }
+
+  main {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 12px 12px 92px;
+  }
+
+  section.tab-panel { display: none; }
+  section.tab-panel.active { display: block; animation: fadeIn 0.18s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .card.hero {
+    border-color: var(--border-strong);
+    background: linear-gradient(160deg, hsla(var(--hue), 70%, 16%, 0.65), rgba(7, 14, 28, 0.96));
+    text-align: center;
+  }
+  .card.hero.state-ARMING { border-color: var(--warn); box-shadow: 0 0 22px rgba(255, 176, 32, 0.28); }
+  .card.hero.state-ARMED { border-color: var(--ok); box-shadow: 0 0 22px rgba(34, 229, 139, 0.26); }
+  .card.hero.state-TRIGGERED { border-color: var(--danger); box-shadow: 0 0 28px rgba(255, 51, 85, 0.5); }
+
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 10px;
+  }
+  .card-title { font-size: 13.5px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--accent); }
+  .card-sub { font-size: 11.5px; color: var(--muted); }
+
+  .state-display {
+    font-size: 28px; font-weight: 900; letter-spacing: 1.5px; margin: 4px 0;
+  }
+  .state-IDLE { color: var(--muted); }
+  .state-ARMING { color: var(--warn); }
+  .state-ARMED { color: var(--ok); }
+  .state-TRIGGERED { color: var(--danger); }
+  .countdown-num { font-size: 13px; color: var(--muted); min-height: 18px; }
+
+  .btn {
+    appearance: none; border: 1px solid var(--border);
+    background: var(--panel-alt); color: var(--text);
+    padding: 9px 13px; border-radius: var(--radius-sm);
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: transform 0.08s ease, border-color 0.15s, background 0.15s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:hover { border-color: var(--border-strong); }
+  .btn.primary { background: var(--accent); color: #03101d; border-color: var(--accent); }
+  .btn.ok { background: var(--ok); color: #041d12; border-color: var(--ok); }
+  .btn.warn { background: var(--warn); color: #201300; border-color: var(--warn); }
+  .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .btn.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+  .btn.sm { padding: 6px 9px; font-size: 11.5px; border-radius: 8px; }
+  .btn.xs { padding: 4px 7px; font-size: 11px; border-radius: 7px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.active-opt { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  @media (min-width: 640px) {
+    .grid-sensors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  }
+  @media (max-width: 639px) {
+    .grid-sensors { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  }
+
+  .field label {
+    display: block; font-size: 11px; font-weight: 600; color: var(--muted);
+    margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.35px;
+  }
+  select, input[type="text"], input[type="password"], input[type="url"], input[type="number"], textarea {
+    width: 100%;
+    background: rgba(4, 9, 19, 0.9);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 13px;
+    outline: none;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+
+  input[type="range"] {
+    width: 100%; accent-color: var(--accent); cursor: pointer;
+    height: 6px;
+  }
+
+  .sensor-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px;
+  }
+  .sensor-card.tripped { border-color: var(--danger); box-shadow: 0 0 14px var(--danger-soft); }
+  .sensor-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .sensor-name { font-weight: 700; font-size: 13px; }
+  .meter-track {
+    width: 100%; height: 8px; border-radius: 99px;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255,255,255,0.06);
+    overflow: hidden; margin: 8px 0 4px;
+    position: relative;
+  }
+  .meter-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--ok), var(--accent));
+    transition: width 0.08s linear;
+  }
+  .meter-fill.hot { background: linear-gradient(90deg, var(--warn), var(--danger)); }
+  .meter-thresh {
+    position: absolute; top: 0; bottom: 0; width: 2px;
+    background: var(--danger);
+  }
+  .sensor-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+
+  /* Switch toggle */
+  .switch { position: relative; display: inline-block; width: 42px; height: 23px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; cursor: pointer;
+    background: rgba(255, 255, 255, 0.14); border-radius: 99px;
+    transition: 0.2s; border: 1px solid var(--border);
+  }
+  .slider::before {
+    content: ""; position: absolute; height: 17px; width: 17px;
+    left: 2px; top: 2px; border-radius: 50%; background: #fff;
+    transition: 0.2s;
+  }
+  .switch input:checked + .slider { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(19px); background: #03101d; }
+
+  /* Player playlist */
+  .playlist-box {
+    max-height: 270px; overflow-y: auto;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: rgba(4, 9, 19, 0.72);
+  }
+  .track-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .track-row:last-child { border-bottom: none; }
+  .track-row.playing { background: var(--accent-soft); }
+  .track-info { min-width: 0; flex: 1; cursor: pointer; }
+  .track-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-meta { font-size: 10.5px; color: var(--muted); }
+  .track-actions { display: flex; gap: 3px; flex-shrink: 0; }
+
+  .eq-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; text-align: center; }
+  .eq-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .eq-col label { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+  .eq-slider-wrap { height: 104px; display: flex; align-items: center; justify-content: center; }
+  .eq-col input[type="range"] {
+    width: 96px; transform: rotate(-90deg); transform-origin: center;
+  }
+  .eq-val { font-size: 10px; color: var(--accent); font-weight: 700; }
+
+  canvas.wave-canvas {
+    width: 100%; height: 130px; display: block;
+    background: rgba(3, 8, 16, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .log-list {
+    max-height: 260px; overflow-y: auto;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: rgba(3, 8, 16, 0.8);
+    padding: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+  }
+  .log-item {
+    padding: 5px 7px; border-bottom: 1px solid rgba(255,255,255,0.05);
+    word-break: break-word;
+  }
+  .log-item:last-child { border-bottom: none; }
+  .log-time { color: var(--muted); margin-right: 6px; }
+  .log-ALERT { color: #ff6b84; }
+  .log-OK { color: var(--ok); }
+  .log-WARN { color: var(--warn); }
+  .log-AI { color: #7cd4ff; }
+
+  .summary-box {
+    margin-top: 8px; padding: 10px;
+    border-radius: 10px; border: 1px dashed var(--border-strong);
+    background: rgba(0, 0, 0, 0.35);
+    font-size: 12.5px; white-space: pre-wrap;
+  }
+
+  /* Bottom navigation */
+  nav.bottom-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    background: rgba(5, 10, 20, 0.96);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  nav.bottom-nav button {
+    appearance: none; background: transparent; border: none; color: var(--muted);
+    padding: 10px 4px 11px; font-size: 11px; font-weight: 700; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+  }
+  nav.bottom-nav button.active {
+    color: var(--accent);
+    border-top: 2px solid var(--accent);
+    background: linear-gradient(180deg, var(--accent-soft), transparent);
+  }
+  nav.bottom-nav .nav-ico { font-size: 16px; line-height: 1; }
+
+  /* PIN modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(2, 6, 14, 0.86); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 310px;
+    background: #081326; border: 1px solid var(--border-strong);
+    border-radius: 18px; padding: 18px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  .pin-dots { display: flex; justify-content: center; gap: 12px; margin: 14px 0; }
+  .pin-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--border-strong); background: transparent;
+  }
+  .pin-dot.filled { background: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .keypad button {
+    padding: 13px; border-radius: 12px; font-size: 18px; font-weight: 800;
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .keypad button:active { background: var(--accent-soft); }
+
+  /* Toast */
+  #toast {
+    position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%) translateY(12px);
+    background: #0d213d; color: var(--text); border: 1px solid var(--border-strong);
+    padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    opacity: 0; pointer-events: none; transition: 0.2s; z-index: 95;
+    max-width: 90vw; text-align: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .hint { font-size: 11px; color: var(--muted); }
+  .file-label { cursor: pointer; }
+  input[type="file"].hidden-input { display: none; }
+  .hidden-media { display: none; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L4 5.5v5.3c0 5 3.4 9.6 8 11.2 4.6-1.6 8-6.2 8-11.2V5.5L12 2z" stroke="currentColor" stroke-width="1.8" style="color:var(--accent)"/>
+        <path d="M6.5 12h2.7l1.4-4 2.4 8 1.5-4h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text)"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-title">CydhsAlarm</div>
+      <div class="brand-sub" id="envLabel">Sentinel Multi-Sensor · Local Loopback</div>
+    </div>
+  </div>
+  <div class="pill-row">
+    <span class="badge" id="rptTopBadge">RPT: OFF</span>
+    <span class="badge" id="qwenTopBadge">AI: OFF</span>
+    <span class="badge" id="stateTopBadge">IDLE</span>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== TAB 1: SENTINEL ==================== -->
+  <section id="tab-sentinel" class="tab-panel active">
+    <div class="card hero state-IDLE" id="heroCard">
+      <div class="card-sub">STATUS SISTEM</div>
+      <div class="state-display state-IDLE" id="stateDisplay">IDLE</div>
+      <div class="countdown-num" id="countdownText">Siap diaktifkan · 5 sensor tersedia</div>
+      <div class="flex gap-2 justify-between mt-3" style="justify-content:center; flex-wrap:wrap;">
+        <button class="btn ok" id="btnArm" onclick="armSequence()">🔒 AKTIFKAN ALARM</button>
+        <button class="btn danger hidden" id="btnDisarm" onclick="openPinModal('DISARM')">🔓 DISARM (PIN)</button>
+        <button class="btn ghost" id="btnTestSiren" onclick="toggleTestSiren()">🚨 Tes Sirine</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Logika &amp; Waktu Alarm</div>
+          <div class="card-sub">Atur pemicu sensor, countdown, dan efek sirine</div>
+        </div>
+        <div class="flex gap-1">
+          <button class="btn sm active-opt" id="btnLogicOR" onclick="setLogic('OR')">OR</button>
+          <button class="btn sm" id="btnLogicAND" onclick="setLogic('AND')">AND</button>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field">
+          <label>Countdown Arm</label>
+          <select id="selCountdown" onchange="saveCfg()">
+            <option value="0">0 dtk</option>
+            <option value="5" selected>5 dtk</option>
+            <option value="10">10 dtk</option>
+            <option value="15">15 dtk</option>
+            <option value="30">30 dtk</option>
+            <option value="60">60 dtk</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Auto-Silence</label>
+          <select id="selCooldown" onchange="saveCfg()">
+            <option value="15">15 dtk</option>
+            <option value="30" selected>30 dtk</option>
+            <option value="60">60 dtk</option>
+            <option value="120">120 dtk</option>
+            <option value="0">Tanpa batas</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tipe Sirine</label>
+          <select id="selSiren" onchange="saveCfg()">
+            <option value="tactical">Taktis (Sweep)</option>
+            <option value="pulse">Pulsa Cepat</option>
+            <option value="emergency">Darurat Dua Nada</option>
+            <option value="custom">Custom Audio (IDB)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 mt-3" style="flex-wrap:wrap;">
+        <div class="flex items-center gap-2">
+          <label class="switch"><input type="checkbox" id="chkStrobe" checked onchange="saveCfg()"><span class="slider"></span></label>
+          <span class="hint">Strobo Flash</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="switch"><input type="checkbox" id="chkVibrate" checked onchange="saveCfg()"><span class="slider"></span></label>
+          <span class="hint">Getar Native</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="switch"><input type="checkbox" id="chkWakeScreen" checked onchange="toggleWakeScreen()"><span class="slider"></span></label>
+          <span class="hint">Layar Tetap Nyala</span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 mt-3" style="flex-wrap:wrap;">
+        <div class="hint" id="customAlarmStatus">Suara alarm custom: belum ada</div>
+        <div class="flex gap-1">
+          <label class="btn sm file-label">
+            📂 Pilih Audio Custom
+            <input type="file" accept="audio/*" class="hidden-input" id="inpCustomAlarm" onchange="handleCustomAlarmUpload(event)" />
+          </label>
+          <button class="btn sm ghost" onclick="clearCustomAlarm()">Hapus</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">5 Sensor Aktif</div>
+          <div class="card-sub">Aktifkan sensor &amp; geser sensitivitas sesuai kebutuhan</div>
+        </div>
+        <span class="badge accent" id="activeSensorCount">0 aktif</span>
+      </div>
+
+      <div class="grid-sensors">
+        <!-- 1. Motion -->
+        <div class="sensor-card" id="sc-motion">
+          <div class="sensor-top">
+            <div>
+              <div class="sensor-name">1. Gerak (Accelerometer)</div>
+              <div class="hint" id="st-motion">Nonaktif</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="en-motion" checked onchange="onSensorToggle('motion')"><span class="slider"></span></label>
+          </div>
+          <div class="meter-track"><div class="meter-fill" id="mf-motion"></div><div class="meter-thresh" id="mt-motion" style="left:45%"></div></div>
+          <div class="sensor-meta"><span>Nilai: <b id="mv-motion">0</b></span><span>Threshold: <b id="tv-motion">45</b></span></div>
+          <input type="range" min="10" max="95" value="45" id="th-motion" oninput="updateSensorThreshold('motion', this.value)" />
+          <div class="flex gap-1 mt-2">
+            <button class="btn xs ghost" onclick="simulateSensor('motion')">Simulasi</button>
+          </div>
+        </div>
+
+        <!-- 2. Sound -->
+        <div class="sensor-card" id="sc-sound">
+          <div class="sensor-top">
+            <div>
+              <div class="sensor-name">2. Suara (Mikrofon RMS)</div>
+              <div class="hint" id="st-sound">Nonaktif</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="en-sound" onchange="onSensorToggle('sound')"><span class="slider"></span></label>
+          </div>
+          <div class="meter-track"><div class="meter-fill" id="mf-sound"></div><div class="meter-thresh" id="mt-sound" style="left:55%"></div></div>
+          <div class="sensor-meta"><span>Level: <b id="mv-sound">0</b></span><span>Threshold: <b id="tv-sound">55</b></span></div>
+          <input type="range" min="10" max="95" value="55" id="th-sound" oninput="updateSensorThreshold('sound', this.value)" />
+          <div class="flex gap-1 mt-2">
+            <button class="btn xs ghost" onclick="calibrateAmbient()">Kalibrasi Ambient</button>
+            <button class="btn xs ghost" onclick="simulateSensor('sound')">Simulasi</button>
+          </div>
+        </div>
+
+        <!-- 3. Camera -->
+        <div class="sensor-card" id="sc-camera">
+          <div class="sensor-top">
+            <div>
+              <div class="sensor-name">3. Kamera (Motion Diff)</div>
+              <div class="hint" id="st-camera">Nonaktif</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="en-camera" onchange="onSensorToggle('camera')"><span class="slider"></span></label>
+          </div>
+          <div class="meter-track"><div class="meter-fill" id="mf-camera"></div><div class="meter-thresh" id="mt-camera" style="left:35%"></div></div>
+          <div class="sensor-meta"><span>Diff: <b id="mv-camera">0</b></span><span>Threshold: <b id="tv-camera">35</b></span></div>
+          <input type="range" min="5" max="90" value="35" id="th-camera" oninput="updateSensorThreshold('camera', this.value)" />
+          <div class="flex gap-1 mt-2">
+            <button class="btn xs ghost" onclick="simulateSensor('camera')">Simulasi</button>
+            <span class="hint" id="camModeHint"></span>
+          </div>
+        </div>
+
+        <!-- 4. Orientation -->
+        <div class="sensor-card" id="sc-orient">
+          <div class="sensor-top">
+            <div>
+              <div class="sensor-name">4. Orientasi (Tilt/Gyro)</div>
+              <div class="hint" id="st-orient">Nonaktif</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="en-orient" checked onchange="onSensorToggle('orient')"><span class="slider"></span></label>
+          </div>
+          <div class="meter-track"><div class="meter-fill" id="mf-orient"></div><div class="meter-thresh" id="mt-orient" style="left:30%"></div></div>
+          <div class="sensor-meta"><span>Delta: <b id="mv-orient">0°</b></span><span>Threshold: <b id="tv-orient">30°</b></span></div>
+          <input type="range" min="5" max="90" value="30" id="th-orient" oninput="updateSensorThreshold('orient', this.value)" />
+          <div class="flex gap-1 mt-2">
+            <button class="btn xs ghost" onclick="rezeroOrient()">Reset Sudut</button>
+            <button class="btn xs ghost" onclick="simulateSensor('orient')">Simulasi</button>
+          </div>
+        </div>
+
+        <!-- 5. Proximity -->
+        <div class="sensor-card" id="sc-prox">
+          <div class="sensor-top">
+            <div>
+              <div class="sensor-name">5. Proximity</div>
+              <div class="hint" id="st-prox">Deteksi otomatis hardware / fallback</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="en-prox" onchange="onSensorToggle('prox')"><span class="slider"></span></label>
+          </div>
+          <div class="meter-track"><div class="meter-fill" id="mf-prox"></div><div class="meter-thresh" id="mt-prox" style="left:70%"></div></div>
+          <div class="sensor-meta"><span>Status: <b id="mv-prox">JAUH</b></span><span id="proxSrcBadge">Mode: Auto</span></div>
+          <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
+            <button class="btn xs ghost" onclick="setSimProximity(true)">Simulasi Dekat</button>
+            <button class="btn xs ghost" onclick="setSimProximity(false)">Simulasi Jauh</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <video id="camVideo" class="hidden-media" autoplay playsinline muted></video>
+    <canvas id="camCanvas" class="hidden-media" width="64" height="48"></canvas>
+  </section>
+
+  <!-- ==================== TAB 2: PLAYER ==================== -->
+  <section id="tab-player" class="tab-panel">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Audio Player Lokal</div>
+          <div class="card-sub" id="nowPlayingTitle">Belum ada lagu dipilih</div>
+        </div>
+        <span class="badge accent" id="playerStatusBadge">STOPPED</span>
+      </div>
+
+      <input type="range" min="0" max="1000" value="0" id="seekBar" oninput="seekTrack(this.value)" />
+      <div class="flex justify-between hint mb-2">
+        <span id="curTime">00:00</span>
+        <span id="durTime">00:00</span>
+      </div>
+
+      <div class="flex gap-2 justify-between items-center mt-2" style="flex-wrap:wrap; justify-content:center;">
+        <button class="btn sm" onclick="prevTrack()">⏮ Prev</button>
+        <button class="btn primary" id="btnPlayPause" onclick="togglePlayPause()">▶ Play</button>
+        <button class="btn sm" onclick="stopPlayer()">■ Stop</button>
+        <button class="btn sm" onclick="nextTrack(false)">Next ⏭</button>
+      </div>
+
+      <div class="grid-4 mt-3">
+        <button class="btn sm" id="btnShuffle" onclick="toggleShuffle()">🔀 Acak: OFF</button>
+        <button class="btn sm" id="btnRepeat" onclick="cycleRepeat()">🔁 RPT: OFF</button>
+        <select id="selCrossfade" onchange="saveCfg()">
+          <option value="0">Xfade: OFF</option>
+          <option value="2">Xfade: 2s</option>
+          <option value="4">Xfade: 4s</option>
+        </select>
+        <select id="selSleep" onchange="setSleepTimer(this.value)">
+          <option value="0">Sleep: OFF</option>
+          <option value="5">Sleep: 5m</option>
+          <option value="15">Sleep: 15m</option>
+          <option value="30">Sleep: 30m</option>
+          <option value="60">Sleep: 60m</option>
+        </select>
+      </div>
+
+      <div class="grid-2 mt-3">
+        <div class="field">
+          <label>Volume: <span id="volLbl">90%</span></label>
+          <input type="range" min="0" max="100" value="90" id="volRange" oninput="setVolume(this.value)" />
+        </div>
+        <div class="field">
+          <label>Playback Speed: <span id="spdLbl">1.00x</span></label>
+          <input type="range" min="50" max="200" step="5" value="100" id="spdRange" oninput="setPlaybackSpeed(this.value)" />
+        </div>
+      </div>
+      <div class="hint mt-2" id="sleepCountdownText"></div>
+    </div>
+
+    <!-- Voice Command -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Voice Command (id-ID)</div>
+          <div class="card-sub">Prioritas: "matikan ulang" → "ulang semua" → "ulang" → "next/prev/acak/musik/stop"</div>
+        </div>
+        <button class="btn sm" id="btnVoice" onclick="toggleVoice()">🎙️ Mulai Mic</button>
+      </div>
+      <div class="flex gap-2 items-center">
+        <input type="text" id="voiceManualInput" placeholder='Tes kalimat, mis: "ulang semua" atau "ganti lagu berikutnya"' />
+        <button class="btn sm primary" onclick="handleManualVoice()">Kirim</button>
+      </div>
+      <div class="hint mt-2" id="voiceLastHeard">Terakhir terdengar: —</div>
+    </div>
+
+    <!-- Playlist -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Playlist Tersimpan (IndexedDB)</div>
+          <div class="card-sub" id="playlistMeta">0 lagu · Multi-format MP3/FLAC/WAV/OGG/M4A/AAC</div>
+        </div>
+        <div class="flex gap-1">
+          <label class="btn sm primary file-label">
+            + Tambah Lagu
+            <input type="file" multiple accept="audio/*,.flac,.ogg,.m4a,.aac,.wav,.mp3" class="hidden-input" id="inpPlaylistFiles" onchange="handlePlaylistUpload(event)" />
+          </label>
+          <button class="btn sm ghost" onclick="clearPlaylist()">Kosongkan</button>
+        </div>
+      </div>
+      <div class="playlist-box" id="playlistBox">
+        <div class="hint" style="padding:14px; text-align:center;">Playlist masih kosong. Klik "+ Tambah Lagu".</div>
+      </div>
+    </div>
+
+    <!-- 5-Band EQ -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">5-Band Equalizer</div>
+          <div class="card-sub">Web Audio BiquadFilter chain real-time</div>
+        </div>
+        <select id="selEqPreset" style="width:auto;" onchange="applyEqPreset(this.value)">
+          <option value="flat">Flat</option>
+          <option value="bass">Bass Boost</option>
+          <option value="vocal">Vocal</option>
+          <option value="rock">Rock</option>
+          <option value="tactical">Taktis</option>
+        </select>
+      </div>
+      <div class="eq-grid">
+        <div class="eq-col"><label>60Hz</label><div class="eq-slider-wrap"><input type="range" min="-12" max="12" step="1" value="0" id="eq0" oninput="updateEq(0,this.value)"></div><div class="eq-val" id="eqv0">0dB</div></div>
+        <div class="eq-col"><label>230Hz</label><div class="eq-slider-wrap"><input type="range" min="-12" max="12" step="1" value="0" id="eq1" oninput="updateEq(1,this.value)"></div><div class="eq-val" id="eqv1">0dB</div></div>
+        <div class="eq-col"><label>910Hz</label><div class="eq-slider-wrap"><input type="range" min="-12" max="12" step="1" value="0" id="eq2" oninput="updateEq(2,this.value)"></div><div class="eq-val" id="eqv2">0dB</div></div>
+        <div class="eq-col"><label>3.6k</label><div class="eq-slider-wrap"><input type="range" min="-12" max="12" step="1" value="0" id="eq3" oninput="updateEq(3,this.value)"></div><div class="eq-val" id="eqv3">0dB</div></div>
+        <div class="eq-col"><label>14k</label><div class="eq-slider-wrap"><input type="range" min="-12" max="12" step="1" value="0" id="eq4" oninput="updateEq(4,this.value)"></div><div class="eq-val" id="eqv4">0dB</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: TRIMMER ==================== -->
+  <section id="tab-trimmer" class="tab-panel">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Video/Audio Trimmer Offline</div>
+          <div class="card-sub">Ekstrak audio dari video/lagu &amp; ekspor ke 16-bit PCM WAV</div>
+        </div>
+        <label class="btn sm primary file-label">
+          📂 Buka Media
+          <input type="file" accept="audio/*,video/*" class="hidden-input" id="inpTrimFile" onchange="loadTrimMedia(event)" />
+        </label>
+      </div>
+      <div class="hint mb-2" id="trimFileInfo">Belum ada file media dimuat.</div>
+      <canvas id="waveCanvas" class="wave-canvas" width="720" height="140"></canvas>
+
+      <div class="grid-2 mt-3">
+        <div class="field">
+          <label>Mulai: <span id="trimStartLbl">0.00s</span></label>
+          <input type="range" min="0" max="1000" value="0" id="trimStartSlider" oninput="onTrimSlider()" />
+        </div>
+        <div class="field">
+          <label>Selesai: <span id="trimEndLbl">0.00s</span></label>
+          <input type="range" min="0" max="1000" value="1000" id="trimEndSlider" oninput="onTrimSlider()" />
+        </div>
+      </div>
+
+      <div class="flex gap-2 mt-3" style="flex-wrap:wrap;">
+        <button class="btn sm" id="btnTrimPreview" onclick="previewTrim()" disabled>▶ Preview Potongan</button>
+        <button class="btn sm ghost" onclick="stopTrimPreview()">■ Stop</button>
+        <button class="btn sm ok" id="btnTrimWav" onclick="exportTrimWav()" disabled>💾 Ekspor WAV 16-bit</button>
+        <button class="btn sm primary" id="btnTrimToPlayer" onclick="sendTrimToPlayer()" disabled>🎵 Kirim ke Player</button>
+        <button class="btn sm warn" id="btnTrimToAlarm" onclick="sendTrimToCustomAlarm()" disabled>🚨 Jadikan Alarm</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: LOG & AI ==================== -->
+  <section id="tab-log" class="tab-panel">
+    <!-- Qwen AI local toggle -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Qwen AI Lokal (On-Demand)</div>
+          <div class="card-sub">Default OFF agar RAM &amp; suhu HP aman saat live streaming</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="chkQwen" onchange="toggleQwenSwitch()"><span class="slider"></span></label>
+      </div>
+      <div class="field">
+        <label>Endpoint llama-server</label>
+        <input type="url" id="inpQwenUrl" value="http://127.0.0.1:8080" onchange="saveCfg()" />
+      </div>
+      <div class="flex gap-2 mt-2" style="flex-wrap:wrap;">
+        <button class="btn sm" onclick="checkQwenHealth()">🔌 Cek Koneksi</button>
+        <button class="btn sm primary" onclick="summarizeLogs()">🧠 Ringkas Event Log</button>
+        <span class="hint" id="qwenStatusText" style="align-self:center;">Status: OFF (Mode hemat)</span>
+      </div>
+      <div class="summary-box hidden" id="aiSummaryBox"></div>
+    </div>
+
+    <!-- Settings -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Tampilan &amp; Keamanan</div>
+          <div class="card-sub">Theme Hue, PIN Disarm, dan optimasi Flyme / Meizu</div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Theme Hue Slider: <span id="hueValLbl">198°</span></label>
+        <input type="range" min="0" max="360" value="198" id="hueSlider" oninput="applyHue(this.value, true)" />
+      </div>
+      <div class="flex items-center justify-between gap-2 mt-3" style="flex-wrap:wrap;">
+        <div class="flex items-center gap-2">
+          <label class="switch"><input type="checkbox" id="chkCamFallbackProx" checked onchange="saveCfg()"><span class="slider"></span></label>
+          <span class="hint">Fallback kamera gelap untuk proximity (nonaktif otomatis jika sensor hardware ada)</span>
+        </div>
+      </div>
+      <div class="flex gap-2 mt-3" style="flex-wrap:wrap;">
+        <button class="btn sm" onclick="openChangePin()">🔑 Ganti PIN Disarm</button>
+        <button class="btn sm" onclick="reqBatteryOpt()">⚡ Bebas Hemat Baterai</button>
+        <button class="btn sm ghost" onclick="resetAllSettings()">Reset Pengaturan</button>
+      </div>
+    </div>
+
+    <!-- Event Log -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Event Log</div>
+          <div class="card-sub" id="logCountMeta">0 entri</div>
+        </div>
+        <div class="flex gap-1">
+          <button class="btn sm" onclick="copyLogs()">📋 Salin</button>
+          <button class="btn sm ghost" onclick="clearLogs()">Hapus</button>
+        </div>
+      </div>
+      <div class="log-list" id="logList"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav" aria-label="Navigasi">
+  <button class="active" data-tab="sentinel" onclick="switchTab('sentinel')"><span class="nav-ico">🛡️</span>Sentinel</button>
+  <button data-tab="player" onclick="switchTab('player')"><span class="nav-ico">🎵</span>Player</button>
+  <button data-tab="trimmer" onclick="switchTab('trimmer')"><span class="nav-ico">✂️</span>Trimmer</button>
+  <button data-tab="log" onclick="switchTab('log')"><span class="nav-ico">🧠</span>Log &amp; AI</button>
+</nav>
+
+<!-- PIN Modal -->
+<div class="modal-backdrop" id="pinModal">
+  <div class="modal-card">
+    <div class="card-title" id="pinModalTitle">Masukkan PIN Disarm</div>
+    <div class="hint" id="pinModalSub">Default PIN: 1234</div>
+    <div class="pin-dots" id="pinDots">
+      <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+    </div>
+    <div class="keypad">
+      <button onclick="pinKey('1')">1</button><button onclick="pinKey('2')">2</button><button onclick="pinKey('3')">3</button>
+      <button onclick="pinKey('4')">4</button><button onclick="pinKey('5')">5</button><button onclick="pinKey('6')">6</button>
+      <button onclick="pinKey('7')">7</button><button onclick="pinKey('8')">8</button><button onclick="pinKey('9')">9</button>
+      <button onclick="pinClear()" style="font-size:13px;">CLR</button><button onclick="pinKey('0')">0</button><button onclick="pinBack()" style="font-size:13px;">⌫</button>
+    </div>
+    <button class="btn ghost sm w-full mt-3" onclick="closePinModal()">Tutup</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ==================== CONSTANTS & BRIDGE ==================== */
+  const LS_CFG = "cydhsalarm_cfg_v2";
+  const LS_LOGS = "cydhsalarm_logs_v2";
+  const DB_NAME = "cydhsalarm_db";
+  const DB_VERSION = 2;
+  const EQ_FREQS = [60, 230, 910, 3600, 14000];
+  const EQ_PRESETS = {
+    flat:     [0, 0, 0, 0, 0],
+    bass:     [8, 5, 0, -1, 1],
+    vocal:    [-2, 1, 5, 4, 1],
+    rock:     [5, 2, -1, 3, 5],
+    tactical: [4, -1, 3, 6, 4]
+  };
+
+  const hasNative = () => typeof window.CydhsNative !== "undefined" && !!window.CydhsNative.isNativeApp && window.CydhsNative.isNativeApp();
+  const hasNativeProx = () => hasNative() && !!window.CydhsNative.hasProximitySensor && window.CydhsNative.hasProximitySensor();
+
+  const defaultCfg = {
+    hue: 198,
+    pin: "1234",
+    logic: "OR",
+    countdown: 5,
+    cooldown: 30,
+    siren: "tactical",
+    strobe: true,
+    vibrate: true,
+    wakeScreen: true,
+    camFallbackProx: true,
+    qwenEnabled: false,
+    qwenUrl: "http://127.0.0.1:8080",
+    crossfadeSec: 0,
+    eq: [0, 0, 0, 0, 0],
+    thresholds: { motion: 45, sound: 55, camera: 35, orient: 30 },
+    sensors: { motion: true, sound: false, camera: false, orient: true, prox: false },
+    repeatMode: "OFF", // OFF | ONE | ALL
+    shuffle: false,
+    volume: 0.9,
+    speed: 1.0
+  };
+
+  let cfg = loadCfg();
+  let logs = loadLogs();
+  let db = null;
+  let dbAvailable = false;
+
+  // Alarm state
+  let alarmState = "IDLE"; // IDLE | ARMING | ARMED | TRIGGERED
+  let armTimer = null;
+  let cooldownTimer = null;
+  let trippedMap = { motion: false, sound: false, camera: false, orient: false, prox: false };
+  let activeSensors = {};
+  let orientBase = null;
+  let lastCamFrame = null;
+  let camStream = null;
+  let micStream = null;
+  let micCtx = null;
+  let micAnalyser = null;
+  let micRaf = null;
+  let camInterval = null;
+  let sirenCtx = null;
+  let sirenNode = null;
+  let sirenOscTimer = null;
+  let sirenCustomAudio = null;
+  let isTestingSiren = false;
+  let customAlarmMeta = null;
+
+  // PIN modal
+  let pinInput = "";
+  let pinMode = "DISARM"; // DISARM | CHANGE_OLD | CHANGE_NEW
+
+  // Player state
+  let playlist = []; // [{id, name, type, size, blob, url}]
+  let currentIdx = -1;
+  let playerCtx = null;
+  let eqFilters = [];
+  let masterGain = null;
+  let deckA = null;
+  let deckB = null;
+  let activeDeck = "A";
+  let isPlaying = false;
+  let sleepTimerId = null;
+  let sleepEndMs = 0;
+  let sleepTickId = null;
+  let sleepFadeInterval = null;
+  let progressTickId = null;
+
+  // Voice
+  let recognition = null;
+  let voiceActive = false;
+  let lastVoiceExecMs = 0;
+
+  // Trimmer
+  let trimCtx = null;
+  let trimBuffer = null;
+  let trimFileName = "potongan";
+  let trimSourceNode = null;
+  let trimStartSec = 0;
+  let trimEndSec = 0;
+
+  /* ==================== HELPERS ==================== */
+  function $(id) { return document.getElementById(id); }
+
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2400);
+    if (hasNative() && msg.length < 60 && window.CydhsNative.showToast) {
+      // Keep UI toast clean without double-toasting
+    }
+  }
+
+  function loadCfg() {
+    try {
+      const raw = localStorage.getItem(LS_CFG);
+      if (!raw) return JSON.parse(JSON.stringify(defaultCfg));
+      const parsed = JSON.parse(raw);
+      return Object.assign({}, defaultCfg, parsed, {
+        thresholds: Object.assign({}, defaultCfg.thresholds, parsed.thresholds || {}),
+        sensors: Object.assign({}, defaultCfg.sensors, parsed.sensors || {})
+      });
+    } catch (_) {
+      return JSON.parse(JSON.stringify(defaultCfg));
+    }
+  }
+
+  function saveCfg() {
+    cfg.countdown = parseInt($("selCountdown").value, 10) || 0;
+    cfg.cooldown = parseInt($("selCooldown").value, 10) || 0;
+    cfg.siren = $("selSiren").value;
+    cfg.strobe = $("chkStrobe").checked;
+    cfg.vibrate = $("chkVibrate").checked;
+    cfg.wakeScreen = $("chkWakeScreen").checked;
+    cfg.camFallbackProx = $("chkCamFallbackProx").checked;
+    cfg.qwenUrl = ($("inpQwenUrl").value || "http://127.0.0.1:8080").trim().replace(/\/+$/, "");
+    cfg.crossfadeSec = parseInt($("selCrossfade").value, 10) || 0;
+    try { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); } catch (_) {}
+  }
+
+  function loadLogs() {
+    try {
+      return JSON.parse(localStorage.getItem(LS_LOGS) || "[]");
+    } catch (_) { return []; }
+  }
+
+  function addLog(level, msg) {
+    const ts = new Date().toLocaleTimeString("id-ID", { hour12: false });
+    logs.unshift({ ts, level, msg });
+    if (logs.length > 250) logs.length = 250;
+    try { localStorage.setItem(LS_LOGS, JSON.stringify(logs)); } catch (_) {}
+    renderLogs();
+  }
+
+  function renderLogs() {
+    const box = $("logList");
+    $("logCountMeta").textContent = logs.length + " entri";
+    if (!logs.length) {
+      box.innerHTML = '<div class="hint" style="padding:10px;text-align:center;">Belum ada catatan kejadian.</div>';
+      return;
+    }
+    box.innerHTML = logs.map(item =>
+      '<div class="log-item log-' + escapeHtml(item.level) + '">' +
+      '<span class="log-time">[' + escapeHtml(item.ts) + ']</span>' +
+      '<b>' + escapeHtml(item.level) + ':</b> ' + escapeHtml(item.msg) +
+      '</div>'
+    ).join("");
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+
+  function fmtTime(sec) {
+    if (!isFinite(sec) || sec < 0) return "00:00";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  /* ==================== INDEXEDDB ==================== */
+  function openDb() {
+    return new Promise(resolve => {
+      if (!window.indexedDB) { resolve(false); return; }
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const idb = e.target.result;
+          if (!idb.objectStoreNames.contains("playlist")) {
+            idb.createObjectStore("playlist", { keyPath: "id" });
+          }
+          if (!idb.objectStoreNames.contains("custom_alarm")) {
+            idb.createObjectStore("custom_alarm", { keyPath: "id" });
+          }
+        };
+        req.onsuccess = (e) => {
+          db = e.target.result;
+          dbAvailable = true;
+          resolve(true);
+        };
+        req.onerror = () => resolve(false);
+      } catch (_) { resolve(false); }
+    });
+  }
+
+  function idbPut(store, obj) {
+    return new Promise(resolve => {
+      if (!dbAvailable || !db) { resolve(false); return; }
+      try {
+        const tx = db.transaction(store, "readwrite");
+        tx.objectStore(store).put(obj);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (_) { resolve(false); }
+    });
+  }
+
+  function idbDelete(store, key) {
+    return new Promise(resolve => {
+      if (!dbAvailable || !db) { resolve(false); return; }
+      try {
+        const tx = db.transaction(store, "readwrite");
+        tx.objectStore(store).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (_) { resolve(false); }
+    });
+  }
+
+  function idbClear(store) {
+    return new Promise(resolve => {
+      if (!dbAvailable || !db) { resolve(false); return; }
+      try {
+        const tx = db.transaction(store, "readwrite");
+        tx.objectStore(store).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (_) { resolve(false); }
+    });
+  }
+
+  function idbGetAll(store) {
+    return new Promise(resolve => {
+      if (!dbAvailable || !db) { resolve([]); return; }
+      try {
+        const tx = db.transaction(store, "readonly");
+        const req = tx.objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      } catch (_) { resolve([]); }
+    });
+  }
+
+  async function restoreIdbData() {
+    const ok = await openDb();
+    if (!ok) {
+      addLog("WARN", "IndexedDB tidak tersedia — playlist memakai memori sesi.");
+      return;
+    }
+    const items = await idbGetAll("playlist");
+    items.sort((a, b) => (a.order || 0) - (b.order || 0));
+    playlist = items.map(it => ({
+      id: it.id,
+      order: it.order || 0,
+      name: it.name,
+      type: it.type || "audio/mpeg",
+      size: it.size || 0,
+      blob: it.blob,
+      url: it.blob ? URL.createObjectURL(it.blob) : null
+    })).filter(it => !!it.url);
+    renderPlaylist();
+
+    const alarms = await idbGetAll("custom_alarm");
+    if (alarms.length && alarms[0].blob) {
+      customAlarmMeta = alarms[0];
+      $("customAlarmStatus").textContent = "Custom: " + alarms[0].name;
+    }
+  }
+
+  /* ==================== NAV & THEME ==================== */
+  window.switchTab = function (tabName) {
+    document.querySelectorAll(".tab-panel").forEach(el => el.classList.remove("active"));
+    document.querySelectorAll("nav.bottom-nav button").forEach(b => b.classList.remove("active"));
+    const panel = $("tab-" + tabName);
+    if (panel) panel.classList.add("active");
+    const btn = document.querySelector('nav.bottom-nav button[data-tab="' + tabName + '"]');
+    if (btn) btn.classList.add("active");
+  };
+
+  window.applyHue = function (val, persist) {
+    const h = Math.max(0, Math.min(360, parseInt(val, 10) || 198));
+    document.documentElement.style.setProperty("--hue", String(h));
+    $("hueValLbl").textContent = h + "°";
+    if (persist) {
+      cfg.hue = h;
+      try { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); } catch (_) {}
+    }
+  };
+
+  window.setLogic = function (mode) {
+    cfg.logic = mode === "AND" ? "AND" : "OR";
+    $("btnLogicOR").classList.toggle("active-opt", cfg.logic === "OR");
+    $("btnLogicAND").classList.toggle("active-opt", cfg.logic === "AND");
+    saveCfg();
+    addLog("OK", "Logika alarm diatur ke " + cfg.logic);
+  };
+
+  window.toggleWakeScreen = function () {
+    cfg.wakeScreen = $("chkWakeScreen").checked;
+    saveCfg();
+    if (hasNative() && window.CydhsNative.keepScreenOn) {
+      window.CydhsNative.keepScreenOn(cfg.wakeScreen);
+    }
+  };
+
+  /* ==================== ALARM STATE MACHINE ==================== */
+  function setAlarmStateUI(state, subText) {
+    alarmState = state;
+    const hero = $("heroCard");
+    hero.className = "card hero state-" + state;
+    const disp = $("stateDisplay");
+    disp.className = "state-display state-" + state;
+    disp.textContent = state;
+    if (subText) $("countdownText").textContent = subText;
+
+    const top = $("stateTopBadge");
+    top.textContent = state;
+    top.className = "badge " + (state === "ARMED" ? "ok" : state === "ARMING" ? "warn" : state === "TRIGGERED" ? "danger" : "");
+
+    $("btnArm").classList.toggle("hidden", state !== "IDLE");
+    $("btnDisarm").classList.toggle("hidden", state === "IDLE");
+
+    if (hasNative() && window.CydhsNative.setAlarmState) {
+      const desc = state === "ARMED" ? "Sensor aktif (" + cfg.logic + ")" :
+                   state === "TRIGGERED" ? "ALARM BERBUNYI — Masukkan PIN!" :
+                   state === "ARMING" ? "Menghitung mundur..." : "Mode siaga";
+      window.CydhsNative.setAlarmState(state, "CydhsAlarm · " + state, desc);
+    }
+  }
+
+  window.armSequence = function () {
+    if (alarmState !== "IDLE") return;
+    stopTestSiren();
+    clearTripped();
+    const wait = parseInt($("selCountdown").value, 10) || 0;
+    addLog("OK", "Memulai ARM sequence (" + wait + " dtk, logika " + cfg.logic + ")");
+    if (wait <= 0) {
+      enterArmed();
+      return;
+    }
+    let left = wait;
+    setAlarmStateUI("ARMING", "Aktif dalam " + left + " detik...");
+    clearInterval(armTimer);
+    armTimer = setInterval(() => {
+      left--;
+      if (left <= 0) {
+        clearInterval(armTimer);
+        armTimer = null;
+        enterArmed();
+      } else {
+        $("countdownText").textContent = "Aktif dalam " + left + " detik...";
+      }
+    }, 1000);
+  };
+
+  function enterArmed() {
+    clearTripped();
+    orientBase = null;
+    lastCamFrame = null;
+    setAlarmStateUI("ARMED", "Penjagaan aktif · Logika " + cfg.logic);
+    addLog("OK", "Sistem ARMED — sensor aktif memantau.");
+    // Ensure enabled sensors are started
+    ["motion", "sound", "camera", "orient", "prox"].forEach(k => {
+      if (cfg.sensors[k]) startSensor(k);
+    });
+  }
+
+  function clearTripped() {
+    Object.keys(trippedMap).forEach(k => {
+      trippedMap[k] = false;
+      const card = $("sc-" + k);
+      if (card) card.classList.remove("tripped");
+    });
+  }
+
+  function triggerSensor(sensorKey, reason) {
+    trippedMap[sensorKey] = true;
+    const card = $("sc-" + sensorKey);
+    if (card) card.classList.add("tripped");
+    if (alarmState !== "ARMED") return;
+
+    const trippedCount = Object.values(trippedMap).filter(Boolean).length;
+    const needCount = cfg.logic === "AND" ? Math.min(2, Math.max(1, getEnabledSensorCount())) : 1;
+
+    addLog("WARN", "Sensor [" + sensorKey.toUpperCase() + "] memicu (" + reason + ") · " + trippedCount + "/" + needCount);
+    if (trippedCount >= needCount) {
+      fireAlarm(sensorKey.toUpperCase() + ": " + reason);
+    }
+  }
+
+  function fireAlarm(reason) {
+    if (alarmState === "TRIGGERED") return;
+    setAlarmStateUI("TRIGGERED", "TERPICU: " + reason);
+    addLog("ALERT", "ALARM BERBUNYI — " + reason);
+    startSiren();
+    if (cfg.strobe) startStrobeFx(true);
+    if (cfg.vibrate) startVibrateFx(true);
+
+    clearTimeout(cooldownTimer);
+    const cd = parseInt($("selCooldown").value, 10) || 0;
+    if (cd > 0) {
+      cooldownTimer = setTimeout(() => {
+        if (alarmState === "TRIGGERED") {
+          stopSiren();
+          startStrobeFx(false);
+          startVibrateFx(false);
+          clearTripped();
+          setAlarmStateUI("ARMED", "Auto-silence selesai · kembali ARMED");
+          addLog("WARN", "Auto-silence aktif (" + cd + " dtk), sistem tetap ARMED.");
+        }
+      }, cd * 1000);
+    }
+  }
+
+  function disarmSystem() {
+    clearInterval(armTimer); armTimer = null;
+    clearTimeout(cooldownTimer); cooldownTimer = null;
+    stopSiren();
+    startStrobeFx(false);
+    startVibrateFx(false);
+    clearTripped();
+    setAlarmStateUI("IDLE", "Sistem dinonaktifkan dengan PIN.");
+    addLog("OK", "Alarm di-DISARM oleh pengguna.");
+    toast("Alarm dimatikan");
+  }
+
+  /* ==================== SIREN / STROBE / VIBRATE ==================== */
+  function startSiren() {
+    stopSiren();
+    const mode = cfg.siren || "tactical";
+    if (mode === "custom" && customAlarmMeta && customAlarmMeta.blob) {
+      try {
+        sirenCustomAudio = new Audio(URL.createObjectURL(customAlarmMeta.blob));
+        sirenCustomAudio.loop = true;
+        sirenCustomAudio.volume = 1.0;
+        sirenCustomAudio.play().catch(() => startSynthSiren("tactical"));
+        return;
+      } catch (_) {}
+    }
+    startSynthSiren(mode);
+  }
+
+  function startSynthSiren(mode) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      sirenCtx = new AC();
+      const osc = sirenCtx.createOscillator();
+      const gain = sirenCtx.createGain();
+      gain.gain.value = 0.85;
+      osc.type = mode === "pulse" ? "square" : "sawtooth";
+      osc.connect(gain);
+      gain.connect(sirenCtx.destination);
+      osc.start();
+      sirenNode = osc;
+      let step = 0;
+      sirenOscTimer = setInterval(() => {
+        if (!sirenCtx || !sirenNode) return;
+        const now = sirenCtx.currentTime;
+        if (mode === "emergency") {
+          osc.frequency.setValueAtTime(step % 2 === 0 ? 780 : 1220, now);
+        } else if (mode === "pulse") {
+          osc.frequency.setValueAtTime(step % 2 === 0 ? 960 : 620, now);
+          gain.gain.setValueAtTime(step % 2 === 0 ? 0.9 : 0.12, now);
+        } else {
+          const f = 620 + Math.sin(step * 0.45) * 420 + 420;
+          osc.frequency.linearRampToValueAtTime(f, now + 0.09);
+        }
+        step++;
+      }, mode === "emergency" ? 260 : 100);
+    } catch (e) {
+      addLog("WARN", "Web Audio sirine gagal: " + e.message);
+    }
+  }
+
+  function stopSiren() {
+    clearInterval(sirenOscTimer); sirenOscTimer = null;
+    if (sirenNode) { try { sirenNode.stop(); } catch (_) {} sirenNode = null; }
+    if (sirenCtx) { try { sirenCtx.close(); } catch (_) {} sirenCtx = null; }
+    if (sirenCustomAudio) {
+      try { sirenCustomAudio.pause(); sirenCustomAudio.src = ""; } catch (_) {}
+      sirenCustomAudio = null;
+    }
+  }
+
+  function startStrobeFx(on) {
+    document.body.classList.toggle("flash-alert", !!on);
+    if (hasNative() && window.CydhsNative.setTorchStrobe) {
+      window.CydhsNative.setTorchStrobe(!!on);
+    }
+  }
+
+  function startVibrateFx(on) {
+    if (hasNative() && window.CydhsNative.setVibration) {
+      window.CydhsNative.setVibration(!!on);
+      return;
+    }
+    if (navigator.vibrate) {
+      navigator.vibrate(on ? [300, 150, 500, 150, 300] : 0);
+    }
+  }
+
+  window.toggleTestSiren = function () {
+    if (isTestingSiren) { stopTestSiren(); return; }
+    isTestingSiren = true;
+    $("btnTestSiren").textContent = "■ Stop Tes";
+    $("btnTestSiren").className = "btn danger";
+    startSiren();
+    if (cfg.strobe) startStrobeFx(true);
+    addLog("WARN", "Tes sirine dijalankan.");
+  };
+
+  function stopTestSiren() {
+    if (!isTestingSiren) return;
+    isTestingSiren = false;
+    $("btnTestSiren").textContent = "🚨 Tes Sirine";
+    $("btnTestSiren").className = "btn ghost";
+    stopSiren();
+    startStrobeFx(false);
+    startVibrateFx(false);
+  }
+
+  window.handleCustomAlarmUpload = async function (e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    customAlarmMeta = { id: "primary", name: file.name, type: file.type, blob: file };
+    await idbPut("custom_alarm", customAlarmMeta);
+    $("customAlarmStatus").textContent = "Custom: " + file.name;
+    $("selSiren").value = "custom";
+    saveCfg();
+    toast("Suara alarm custom tersimpan");
+    addLog("OK", "Suara alarm custom diatur: " + file.name);
+    e.target.value = "";
+  };
+
+  window.clearCustomAlarm = async function () {
+    customAlarmMeta = null;
+    await idbDelete("custom_alarm", "primary");
+    $("customAlarmStatus").textContent = "Suara alarm custom: belum ada";
+    if ($("selSiren").value === "custom") { $("selSiren").value = "tactical"; saveCfg(); }
+    toast("Audio alarm custom dihapus");
+  };
+
+  /* ==================== 5 SENSORS ==================== */
+  function getEnabledSensorCount() {
+    return Object.values(cfg.sensors).filter(Boolean).length;
+  }
+
+  function updateSensorBadge() {
+    $("activeSensorCount").textContent = getEnabledSensorCount() + " aktif";
+  }
+
+  window.updateSensorThreshold = function (key, val) {
+    const n = parseInt(val, 10) || 40;
+    cfg.thresholds[key] = n;
+    $("tv-" + key).textContent = key === "orient" ? n + "°" : n;
+    $("mt-" + key).style.left = Math.min(96, Math.max(4, n)) + "%";
+    saveCfg();
+  };
+
+  window.onSensorToggle = function (key) {
+    const en = $("en-" + key).checked;
+    cfg.sensors[key] = en;
+    saveCfg();
+    updateSensorBadge();
+    if (en) startSensor(key); else stopSensor(key);
+  };
+
+  function setMeter(key, pct, displayTxt) {
+    const clamped = Math.max(0, Math.min(100, pct));
+    const fill = $("mf-" + key);
+    if (fill) {
+      fill.style.width = clamped + "%";
+      const th = cfg.thresholds[key] || 70;
+      fill.classList.toggle("hot", clamped >= th);
+    }
+    if (displayTxt !== undefined && $("mv-" + key)) {
+      $("mv-" + key).textContent = displayTxt;
+    }
+  }
+
+  function startSensor(key) {
+    if (activeSensors[key]) return;
+    activeSensors[key] = true;
+    const st = $("st-" + key);
+
+    if (key === "motion") {
+      if (st) st.textContent = "Memantau percepatan...";
+      window.addEventListener("devicemotion", onDeviceMotion);
+    } else if (key === "orient") {
+      if (st) st.textContent = "Memantau kemiringan...";
+      window.addEventListener("deviceorientation", onDeviceOrient);
+    } else if (key === "sound") {
+      startMicSensor();
+    } else if (key === "camera") {
+      startCameraSensor();
+    } else if (key === "prox") {
+      startProximitySensor();
+    }
+  }
+
+  function stopSensor(key) {
+    activeSensors[key] = false;
+    const st = $("st-" + key);
+    if (st) st.textContent = "Nonaktif";
+    setMeter(key, 0, key === "orient" ? "0°" : key === "prox" ? "JAUH" : "0");
+
+    if (key === "motion") {
+      window.removeEventListener("devicemotion", onDeviceMotion);
+    } else if (key === "orient") {
+      window.removeEventListener("deviceorientation", onDeviceOrient);
+    } else if (key === "sound") {
+      if (micRaf) { cancelAnimationFrame(micRaf); micRaf = null; }
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+      if (micCtx) { try { micCtx.close(); } catch (_) {} micCtx = null; }
+    } else if (key === "camera") {
+      if (camInterval) { clearInterval(camInterval); camInterval = null; }
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      lastCamFrame = null;
+    } else if (key === "prox") {
+      if (hasNative() && window.CydhsNative.setProximityEnabled) {
+        window.CydhsNative.setProximityEnabled(false);
+      }
+    }
+  }
+
+  function onDeviceMotion(e) {
+    if (!activeSensors.motion) return;
+    const acc = e.accelerationIncludingGravity || e.acceleration;
+    if (!acc) return;
+    const mag = Math.sqrt((acc.x||0)**2 + (acc.y||0)**2 + (acc.z||0)**2);
+    const delta = Math.abs(mag - 9.81);
+    const score = Math.min(100, Math.round(delta * 10));
+    setMeter("motion", score, String(score));
+    if (score >= cfg.thresholds.motion) {
+      triggerSensor("motion", "Guncangan " + score);
+    }
+  }
+
+  function onDeviceOrient(e) {
+    if (!activeSensors.orient) return;
+    const b = e.beta || 0, g = e.gamma || 0;
+    if (!orientBase) { orientBase = { b, g }; return; }
+    const delta = Math.round(Math.max(Math.abs(b - orientBase.b), Math.abs(g - orientBase.g)));
+    setMeter("orient", Math.min(100, delta), delta + "°");
+    if (delta >= cfg.thresholds.orient) {
+      triggerSensor("orient", "Tilt " + delta + "°");
+    }
+  }
+
+  window.rezeroOrient = function () {
+    orientBase = null;
+    toast("Sudut orientasi direset");
+  };
+
+  async function startMicSensor() {
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      micCtx = new AC();
+      const src = micCtx.createMediaStreamSource(micStream);
+      micAnalyser = micCtx.createAnalyser();
+      micAnalyser.fftSize = 512;
+      src.connect(micAnalyser);
+      const buf = new Uint8Array(micAnalyser.frequencyBinCount);
+      $("st-sound").textContent = "Mikrofon aktif";
+      const loop = () => {
+        if (!activeSensors.sound || !micAnalyser) return;
+        micAnalyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = (buf[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 240));
+        setMeter("sound", rms, String(rms));
+        if (rms >= cfg.thresholds.sound) triggerSensor("sound", "Suara " + rms);
+        micRaf = requestAnimationFrame(loop);
+      };
+      loop();
+    } catch (e) {
+      $("st-sound").textContent = "Izin mic ditolak/gagal";
+      addLog("WARN", "Sensor suara gagal: " + e.message);
+    }
+  }
+
+  window.calibrateAmbient = function () {
+    const cur = parseInt($("mv-sound").textContent, 10) || 15;
+    const next = Math.min(92, Math.max(15, cur + 18));
+    $("th-sound").value = next;
+    updateSensorThreshold("sound", next);
+    toast("Threshold suara dikalibrasi ke " + next);
+  };
+
+  async function startCameraSensor() {
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: 160, height: 120 } });
+      const video = $("camVideo");
+      video.srcObject = camStream;
+      const canvas = $("camCanvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      $("st-camera").textContent = "Kamera aktif memantau";
+      $("camModeHint").textContent = "";
+
+      camInterval = setInterval(() => {
+        if (!activeSensors.camera || video.readyState < 2) return;
+        ctx.drawImage(video, 0, 0, 64, 48);
+        const frame = ctx.getImageData(0, 0, 64, 48).data;
+        let diffSum = 0, lumaSum = 0;
+        const pixels = frame.length / 4;
+        for (let i = 0; i < frame.length; i += 4) {
+          const l = (frame[i] * 0.299 + frame[i+1] * 0.587 + frame[i+2] * 0.114);
+          lumaSum += l;
+          if (lastCamFrame) diffSum += Math.abs(l - lastCamFrame[i >> 2]);
+        }
+        if (!lastCamFrame) lastCamFrame = new Float32Array(pixels);
+        for (let i = 0; i < pixels; i++) {
+          const o = i * 4;
+          lastCamFrame[i] = frame[o] * 0.299 + frame[o+1] * 0.587 + frame[o+2] * 0.114;
+        }
+        const diffPct = Math.min(100, Math.round((diffSum / pixels) * 2.2));
+        const avgLuma = lumaSum / pixels;
+        setMeter("camera", diffPct, String(diffPct));
+        if (diffPct >= cfg.thresholds.camera) {
+          triggerSensor("camera", "Gerak kamera " + diffPct + "%");
+        }
+        // Guard: NEVER override real hardware proximity sensor in native APK!
+        if (!hasNativeProx() && cfg.sensors.prox && cfg.camFallbackProx) {
+          const covered = avgLuma < 16;
+          $("camModeHint").textContent = covered ? "Lensa gelap (fallback prox)" : "";
+          setMeter("prox", covered ? 100 : 10, covered ? "DEKAT (Cam)" : "JAUH (Cam)");
+          if (covered) triggerSensor("prox", "Fallback kamera gelap");
+        }
+      }, 280);
+    } catch (e) {
+      $("st-camera").textContent = "Kamera gagal / ditolak";
+      addLog("WARN", "Sensor kamera gagal: " + e.message);
+    }
+  }
+
+  function startProximitySensor() {
+    if (hasNativeProx()) {
+      $("proxSrcBadge").textContent = "Mode: Hardware APK";
+      $("st-prox").textContent = "Sensor proximity hardware aktif";
+      window.CydhsNative.setProximityEnabled(true);
+    } else {
+      $("proxSrcBadge").textContent = "Mode: Simulasi/Fallback";
+      $("st-prox").textContent = "Gunakan kamera gelap atau tombol simulasi";
+    }
+  }
+
+  window.setSimProximity = function (isNear) {
+    setMeter("prox", isNear ? 100 : 8, isNear ? "DEKAT (Sim)" : "JAUH (Sim)");
+    if (isNear) triggerSensor("prox", "Simulasi dekat");
+  };
+
+  window.simulateSensor = function (key) {
+    setMeter(key, 95, key === "orient" ? "95°" : "95");
+    triggerSensor(key, "Simulasi manual");
+    setTimeout(() => { if (!activeSensors[key]) setMeter(key, 0, key === "orient" ? "0°" : "0"); }, 900);
+  };
+
+  /* ==================== PIN MODAL ==================== */
+  window.openPinModal = function (mode) {
+    pinMode = mode;
+    pinInput = "";
+    renderPinDots();
+    $("pinModalTitle").textContent =
+      mode === "CHANGE_OLD" ? "Masukkan PIN Lama" :
+      mode === "CHANGE_NEW" ? "Masukkan PIN Baru (4 digit)" : "Masukkan PIN Disarm";
+    $("pinModalSub").textContent = mode === "DISARM" ? "PIN saat ini dibutuhkan untuk mematikan alarm" : "Tersimpan lokal di perangkat";
+    $("pinModal").classList.add("open");
+  };
+  window.closePinModal = function () { $("pinModal").classList.remove("open"); };
+  window.openChangePin = function () { openPinModal("CHANGE_OLD"); };
+
+  function renderPinDots() {
+    const dots = $("pinDots").children;
+    for (let i = 0; i < dots.length; i++) {
+      dots[i].classList.toggle("filled", i < pinInput.length);
+    }
+  }
+
+  window.pinKey = function (d) {
+    if (pinInput.length >= 4) return;
+    pinInput += d;
+    renderPinDots();
+    if (pinInput.length === 4) {
+      setTimeout(() => {
+        if (pinMode === "DISARM") {
+          if (pinInput === cfg.pin) {
+            closePinModal();
+            disarmSystem();
+          } else {
+            toast("PIN salah!");
+            addLog("WARN", "Percobaan PIN disarm salah.");
+            pinInput = "";
+            renderPinDots();
+          }
+        } else if (pinMode === "CHANGE_OLD") {
+          if (pinInput === cfg.pin) {
+            openPinModal("CHANGE_NEW");
+          } else {
+            toast("PIN lama salah!");
+            pinInput = "";
+            renderPinDots();
+          }
+        } else if (pinMode === "CHANGE_NEW") {
+          cfg.pin = pinInput;
+          saveCfg();
+          closePinModal();
+          toast("PIN berhasil diubah!");
+          addLog("OK", "PIN disarm diperbarui.");
+        }
+      }, 120);
+    }
+  };
+  window.pinClear = function () { pinInput = ""; renderPinDots(); };
+  window.pinBack = function () { pinInput = pinInput.slice(0, -1); renderPinDots(); };
+
+  /* ==================== AUDIO PLAYER + EQ + CROSSFADE ==================== */
+  function ensurePlayerGraph() {
+    if (playerCtx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    playerCtx = new AC();
+    masterGain = playerCtx.createGain();
+    masterGain.gain.value = cfg.volume;
+
+    // 5-band EQ chain
+    eqFilters = EQ_FREQS.map((freq, idx) => {
+      const f = playerCtx.createBiquadFilter();
+      f.type = idx === 0 ? "lowshelf" : idx === EQ_FREQS.length - 1 ? "highshelf" : "peaking";
+      f.frequency.value = freq;
+      f.Q.value = 1.0;
+      f.gain.value = cfg.eq[idx] || 0;
+      return f;
+    });
+
+    for (let i = 0; i < eqFilters.length - 1; i++) {
+      eqFilters[i].connect(eqFilters[i + 1]);
+    }
+    eqFilters[eqFilters.length - 1].connect(masterGain);
+    masterGain.connect(playerCtx.destination);
+
+    deckA = createDeck();
+    deckB = createDeck();
+  }
+
+  function createDeck() {
+    const audio = new Audio();
+    audio.crossOrigin = "anonymous";
+    audio.preload = "auto";
+    const gain = playerCtx.createGain();
+    gain.gain.value = 1.0;
+    const src = playerCtx.createMediaElementSource(audio);
+    src.connect(gain);
+    gain.connect(eqFilters[0]);
+    audio.addEventListener("ended", () => {
+      if (getCurrentDeck().audio === audio) onTrackEnded();
+    });
+    return { audio, gain };
+  }
+
+  function getCurrentDeck() { return activeDeck === "A" ? deckA : deckB; }
+  function getOtherDeck() { return activeDeck === "A" ? deckB : deckA; }
+
+  function updateRepeatBadges() {
+    const label = "RPT: " + cfg.repeatMode;
+    $("btnRepeat").textContent = "🔁 " + label;
+    $("btnRepeat").classList.toggle("active-opt", cfg.repeatMode !== "OFF");
+    $("rptTopBadge").textContent = label;
+    $("rptTopBadge").className = "badge " + (cfg.repeatMode === "OFF" ? "" : "accent");
+
+    $("btnShuffle").textContent = "🔀 Acak: " + (cfg.shuffle ? "ON" : "OFF");
+    $("btnShuffle").classList.toggle("active-opt", cfg.shuffle);
+  }
+
+  function renderPlaylist() {
+    const box = $("playlistBox");
+    $("playlistMeta").textContent = playlist.length + " lagu · Multi-format MP3/FLAC/WAV/OGG/M4A/AAC";
+    if (!playlist.length) {
+      box.innerHTML = '<div class="hint" style="padding:14px; text-align:center;">Playlist masih kosong. Klik "+ Tambah Lagu".</div>';
+      return;
+    }
+    box.innerHTML = playlist.map((t, i) => {
+      const sz = t.size ? (t.size / (1024 * 1024)).toFixed(1) + " MB" : "Audio";
+      return (
+        '<div class="track-row ' + (i === currentIdx ? "playing" : "") + '">' +
+        '<div class="track-info" onclick="playTrack(' + i + ')">' +
+        '<div class="track-name">' + (i === currentIdx ? "▶ " : "") + escapeHtml(t.name) + '</div>' +
+        '<div class="track-meta">' + escapeHtml(sz) + '</div>' +
+        '</div>' +
+        '<div class="track-actions">' +
+        '<button class="btn xs ghost" onclick="moveTrack(' + i + ',-1)" ' + (i === 0 ? "disabled" : "") + '>↑</button>' +
+        '<button class="btn xs ghost" onclick="moveTrack(' + i + ',1)" ' + (i === playlist.length - 1 ? "disabled" : "") + '>↓</button>' +
+        '<button class="btn xs ghost" onclick="removeTrack(' + i + ')">✕</button>' +
+        '</div></div>'
+      );
+    }).join("");
+  }
+
+  window.handlePlaylistUpload = async function (e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    for (const file of files) {
+      const item = {
+        id: "trk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+        order: playlist.length,
+        name: file.name,
+        type: file.type || "audio/mpeg",
+        size: file.size || 0,
+        blob: file,
+        url: URL.createObjectURL(file)
+      };
+      playlist.push(item);
+      await idbPut("playlist", { id: item.id, order: item.order, name: item.name, type: item.type, size: item.size, blob: item.blob });
+    }
+    renderPlaylist();
+    toast(files.length + " lagu ditambahkan");
+    addLog("OK", files.length + " lagu masuk playlist.");
+    e.target.value = "";
+  };
+
+  window.moveTrack = async function (idx, dir) {
+    const target = idx + dir;
+    if (target < 0 || target >= playlist.length) return;
+    const tmp = playlist[idx];
+    playlist[idx] = playlist[target];
+    playlist[target] = tmp;
+    if (currentIdx === idx) currentIdx = target;
+    else if (currentIdx === target) currentIdx = idx;
+    playlist.forEach((it, i) => {
+      it.order = i;
+      idbPut("playlist", { id: it.id, order: i, name: it.name, type: it.type, size: it.size, blob: it.blob });
+    });
+    renderPlaylist();
+  };
+
+  window.removeTrack = async function (idx) {
+    const item = playlist[idx];
+    if (!item) return;
+    if (idx === currentIdx) stopPlayer();
+    if (item.url) URL.revokeObjectURL(item.url);
+    playlist.splice(idx, 1);
+    if (currentIdx > idx) currentIdx--;
+    else if (currentIdx >= playlist.length) currentIdx = -1;
+    await idbDelete("playlist", item.id);
+    renderPlaylist();
+  };
+
+  window.clearPlaylist = async function () {
+    if (!playlist.length) return;
+    stopPlayer();
+    playlist.forEach(it => { if (it.url) URL.revokeObjectURL(it.url); });
+    playlist = [];
+    currentIdx = -1;
+    await idbClear("playlist");
+    renderPlaylist();
+    toast("Playlist dikosongkan");
+  };
+
+  window.playTrack = async function (idx, useCrossfade) {
+    if (!playlist.length) { toast("Playlist masih kosong"); return; }
+    if (idx < 0 || idx >= playlist.length) idx = 0;
+    ensurePlayerGraph();
+    if (playerCtx.state === "suspended") await playerCtx.resume();
+
+    const item = playlist[idx];
+    const xfade = (useCrossfade && isPlaying) ? (parseInt($("selCrossfade").value, 10) || 0) : 0;
+
+    if (xfade > 0) {
+      const oldD = getCurrentDeck();
+      const newD = getOtherDeck();
+      activeDeck = activeDeck === "A" ? "B" : "A";
+      const now = playerCtx.currentTime;
+      newD.audio.src = item.url;
+      newD.audio.playbackRate = cfg.speed;
+      newD.gain.gain.cancelScheduledValues(now);
+      newD.gain.gain.setValueAtTime(0.01, now);
+      newD.gain.gain.linearRampToValueAtTime(1.0, now + xfade);
+      oldD.gain.gain.cancelScheduledValues(now);
+      oldD.gain.gain.setValueAtTime(oldD.gain.gain.value || 1.0, now);
+      oldD.gain.gain.linearRampToValueAtTime(0.001, now + xfade);
+      newD.audio.play().catch(err => toast("Gagal memutar: " + err.message));
+      setTimeout(() => { oldD.audio.pause(); }, xfade * 1000 + 120);
+    } else {
+      getOtherDeck().audio.pause();
+      const d = getCurrentDeck();
+      d.gain.gain.setValueAtTime(1.0, playerCtx.currentTime);
+      d.audio.src = item.url;
+      d.audio.playbackRate = cfg.speed;
+      d.audio.play().catch(err => toast("Gagal memutar: " + err.message));
+    }
+
+    currentIdx = idx;
+    isPlaying = true;
+    $("nowPlayingTitle").textContent = item.name;
+    $("playerStatusBadge").textContent = "PLAYING";
+    $("playerStatusBadge").className = "badge ok";
+    $("btnPlayPause").textContent = "⏸ Pause";
+    renderPlaylist();
+    startProgressTick();
+  };
+
+  window.togglePlayPause = async function () {
+    if (!playlist.length) { toast("Tambahkan lagu dulu"); return; }
+    ensurePlayerGraph();
+    if (playerCtx.state === "suspended") await playerCtx.resume();
+    if (currentIdx === -1) { playTrack(0, false); return; }
+    const audio = getCurrentDeck().audio;
+    if (audio.paused) {
+      audio.play().catch(() => {});
+      isPlaying = true;
+      $("btnPlayPause").textContent = "⏸ Pause";
+      $("playerStatusBadge").textContent = "PLAYING";
+      $("playerStatusBadge").className = "badge ok";
+      startProgressTick();
+    } else {
+      audio.pause();
+      isPlaying = false;
+      $("btnPlayPause").textContent = "▶ Play";
+      $("playerStatusBadge").textContent = "PAUSED";
+      $("playerStatusBadge").className = "badge warn";
+    }
+  };
+
+  window.stopPlayer = function () {
+    if (deckA) { deckA.audio.pause(); deckA.audio.currentTime = 0; }
+    if (deckB) { deckB.audio.pause(); deckB.audio.currentTime = 0; }
+    isPlaying = false;
+    clearInterval(progressTickId); progressTickId = null;
+    $("btnPlayPause").textContent = "▶ Play";
+    $("playerStatusBadge").textContent = "STOPPED";
+    $("playerStatusBadge").className = "badge";
+    $("seekBar").value = 0;
+    $("curTime").textContent = "00:00";
+  };
+
+  window.nextTrack = function (fromAuto) {
+    if (!playlist.length) return;
+    if (cfg.shuffle && playlist.length > 1) {
+      let n = currentIdx;
+      while (n === currentIdx) n = Math.floor(Math.random() * playlist.length);
+      playTrack(n, true);
+      return;
+    }
+    const next = currentIdx + 1;
+    if (next < playlist.length) {
+      playTrack(next, true);
+    } else if (cfg.repeatMode === "ALL" || !fromAuto) {
+      playTrack(0, true);
+    } else {
+      stopPlayer();
+    }
+  };
+
+  window.prevTrack = function () {
+    if (!playlist.length) return;
+    const prev = currentIdx - 1 < 0 ? playlist.length - 1 : currentIdx - 1;
+    playTrack(prev, true);
+  };
+
+  function onTrackEnded() {
+    if (cfg.repeatMode === "ONE") {
+      playTrack(currentIdx, false);
+    } else {
+      nextTrack(true);
+    }
+  }
+
+  window.cycleRepeat = function () {
+    const order = ["OFF", "ONE", "ALL"];
+    cfg.repeatMode = order[(order.indexOf(cfg.repeatMode) + 1) % order.length];
+    saveCfg();
+    updateRepeatBadges();
+    toast("Repeat: " + cfg.repeatMode);
+  };
+
+  window.toggleShuffle = function () {
+    cfg.shuffle = !cfg.shuffle;
+    saveCfg();
+    updateRepeatBadges();
+    toast("Acak: " + (cfg.shuffle ? "ON" : "OFF"));
+  };
+
+  window.seekTrack = function (val) {
+    if (!playerCtx) return;
+    const a = getCurrentDeck().audio;
+    if (isFinite(a.duration) && a.duration > 0) {
+      a.currentTime = (val / 1000) * a.duration;
+    }
+  };
+
+  window.setVolume = function (val) {
+    cfg.volume = Math.max(0, Math.min(1, parseInt(val, 10) / 100));
+    $("volLbl").textContent = Math.round(cfg.volume * 100) + "%";
+    if (masterGain && playerCtx) masterGain.gain.setValueAtTime(cfg.volume, playerCtx.currentTime);
+    saveCfg();
+  };
+
+  window.setPlaybackSpeed = function (val) {
+    cfg.speed = Math.max(0.5, Math.min(2.0, parseInt(val, 10) / 100));
+    $("spdLbl").textContent = cfg.speed.toFixed(2) + "x";
+    if (deckA) deckA.audio.playbackRate = cfg.speed;
+    if (deckB) deckB.audio.playbackRate = cfg.speed;
+    saveCfg();
+  };
+
+  window.setSleepTimer = function (minVal) {
+    clearTimeout(sleepTimerId); sleepTimerId = null;
+    clearInterval(sleepTickId); sleepTickId = null;
+    clearInterval(sleepFadeInterval); sleepFadeInterval = null;
+    const min = parseInt(minVal, 10) || 0;
+    if (min <= 0) { $("sleepCountdownText").textContent = ""; return; }
+    sleepEndMs = Date.now() + min * 60000;
+    toast("Sleep timer aktif: " + min + " menit");
+    sleepTickId = setInterval(() => {
+      const rem = Math.max(0, Math.round((sleepEndMs - Date.now()) / 1000));
+      $("sleepCountdownText").textContent = rem > 0 ? "Sleep timer: " + fmtTime(rem) : "";
+    }, 1000);
+    sleepTimerId = setTimeout(() => {
+      if (!masterGain || !playerCtx || !isPlaying) { stopPlayer(); $("selSleep").value = "0"; return; }
+      const origVol = cfg.volume;
+      let step = 0;
+      sleepFadeInterval = setInterval(() => {
+        step++;
+        const v = Math.max(0, origVol * (1 - step / 15));
+        masterGain.gain.setValueAtTime(v, playerCtx.currentTime);
+        if (step >= 15) {
+          clearInterval(sleepFadeInterval);
+          stopPlayer();
+          masterGain.gain.setValueAtTime(origVol, playerCtx.currentTime);
+          $("selSleep").value = "0";
+          $("sleepCountdownText").textContent = "Sleep timer selesai — musik dihentikan.";
+          addLog("OK", "Sleep timer selesai (fade-out).");
+        }
+      }, 200);
+    }, min * 60000);
+  };
+
+  function startProgressTick() {
+    clearInterval(progressTickId);
+    progressTickId = setInterval(() => {
+      if (!playerCtx) return;
+      const a = getCurrentDeck().audio;
+      if (isFinite(a.duration) && a.duration > 0) {
+        $("seekBar").value = Math.round((a.currentTime / a.duration) * 1000);
+        $("curTime").textContent = fmtTime(a.currentTime);
+        $("durTime").textContent = fmtTime(a.duration);
+      }
+    }, 250);
+  }
+
+  window.updateEq = function (idx, val) {
+    const dbVal = parseInt(val, 10) || 0;
+    cfg.eq[idx] = dbVal;
+    $("eqv" + idx).textContent = (dbVal > 0 ? "+" : "") + dbVal + "dB";
+    if (eqFilters[idx] && playerCtx) eqFilters[idx].gain.setValueAtTime(dbVal, playerCtx.currentTime);
+    saveCfg();
+  };
+
+  window.applyEqPreset = function (name) {
+    const vals = EQ_PRESETS[name] || EQ_PRESETS.flat;
+    vals.forEach((v, i) => {
+      $("eq" + i).value = v;
+      updateEq(i, v);
+    });
+  };
+
+  /* ==================== VOICE COMMAND (id-ID) ==================== */
+  window.toggleVoice = function () {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast("Browser tidak mendukung SpeechRecognition"); return; }
+    if (voiceActive) {
+      voiceActive = false;
+      try { recognition.stop(); } catch (_) {}
+      $("btnVoice").textContent = "🎙️ Mulai Mic";
+      $("btnVoice").className = "btn sm";
+      return;
+    }
+    recognition = new SR();
+    recognition.lang = "id-ID";
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.onresult = (e) => {
+      const res = e.results[e.results.length - 1];
+      if (!res || !res[0]) return;
+      const txt = res[0].transcript.trim();
+      executeVoiceCommand(txt);
+    };
+    recognition.onerror = () => {};
+    recognition.onend = () => {
+      if (voiceActive) { try { recognition.start(); } catch (_) {} }
+    };
+    try {
+      recognition.start();
+      voiceActive = true;
+      $("btnVoice").textContent = "🛑 Stop Mic";
+      $("btnVoice").className = "btn sm danger";
+      toast("Voice command id-ID aktif");
+    } catch (e) {
+      toast("Gagal mulai mic: " + e.message);
+    }
+  };
+
+  window.handleManualVoice = function () {
+    const txt = ($("voiceManualInput").value || "").trim();
+    if (!txt) return;
+    $("voiceManualInput").value = "";
+    executeVoiceCommand(txt, true);
+  };
+
+  async function executeVoiceCommand(rawText, skipDebounce) {
+    const now = Date.now();
+    if (!skipDebounce && now - lastVoiceExecMs < 1800) return;
+    const t = rawText.toLowerCase();
+    $("voiceLastHeard").textContent = 'Terakhir terdengar: "' + rawText + '"';
+
+    // Exact priority order: longest phrases first!
+    let action = null;
+    if (t.includes("matikan ulang") || t.includes("ulang mati") || t.includes("repeat off")) action = "REPEAT_OFF";
+    else if (t.includes("ulang semua") || t.includes("repeat all")) action = "REPEAT_ALL";
+    else if (t.includes("ulang") || t.includes("repeat one")) action = "REPEAT_ONE";
+    else if (t.includes("acak") || t.includes("shuffle")) action = "SHUFFLE";
+    else if (t.includes("next") || t.includes("berikutnya") || t.includes("lanjut")) action = "NEXT";
+    else if (t.includes("prev") || t.includes("sebelumnya") || t.includes("kembali")) action = "PREV";
+    else if (t.includes("musik") || t.includes("putar") || t.includes("play")) action = "PLAY";
+    else if (t.includes("stop") || t.includes("berhenti") || t.includes("jeda") || t.includes("pause")) action = "STOP";
+
+    if (!action && cfg.qwenEnabled) {
+      action = await classifyIntentWithQwen(rawText);
+    }
+    if (!action) {
+      toast('Tidak dikenali: "' + rawText + '"');
+      return;
+    }
+    lastVoiceExecMs = now;
+    applyVoiceAction(action, rawText);
+  }
+
+  function applyVoiceAction(action, rawText) {
+    addLog("OK", 'Voice [' + action + '] ← "' + rawText + '"');
+    if (action === "REPEAT_OFF") { cfg.repeatMode = "OFF"; saveCfg(); updateRepeatBadges(); toast("Repeat: OFF"); }
+    else if (action === "REPEAT_ALL") { cfg.repeatMode = "ALL"; saveCfg(); updateRepeatBadges(); toast("Repeat: ALL"); }
+    else if (action === "REPEAT_ONE") { cfg.repeatMode = "ONE"; saveCfg(); updateRepeatBadges(); toast("Repeat: ONE"); }
+    else if (action === "SHUFFLE") { toggleShuffle(); }
+    else if (action === "NEXT") { nextTrack(false); toast("Lagu berikutnya"); }
+    else if (action === "PREV") { prevTrack(); toast("Lagu sebelumnya"); }
+    else if (action === "PLAY") { if (currentIdx === -1) playTrack(0, false); else if (!isPlaying) togglePlayPause(); toast("Memutar musik"); }
+    else if (action === "STOP") { stopPlayer(); toast("Musik dihentikan"); }
+  }
+
+  /* ==================== TRIMMER + 16-BIT PCM WAV ==================== */
+  window.loadTrimMedia = async function (e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!trimCtx) trimCtx = new AC();
+      const arr = await file.arrayBuffer();
+      trimBuffer = await trimCtx.decodeAudioData(arr);
+      trimFileName = file.name.replace(/\.[^.]+$/, "");
+      trimStartSec = 0;
+      trimEndSec = trimBuffer.duration;
+      $("trimStartSlider").value = 0;
+      $("trimEndSlider").value = 1000;
+      $("trimStartLbl").textContent = "0.00s";
+      $("trimEndLbl").textContent = trimBuffer.duration.toFixed(2) + "s";
+      $("trimFileInfo").textContent = file.name + " · " + trimBuffer.duration.toFixed(2) + " dtk · " + trimBuffer.sampleRate + " Hz · " + trimBuffer.numberOfChannels + " ch";
+      ["btnTrimPreview", "btnTrimWav", "btnTrimToPlayer", "btnTrimToAlarm"].forEach(id => $(id).disabled = false);
+      drawWaveform();
+      toast("Media siap dipotong");
+    } catch (err) {
+      toast("Gagal decode media: " + err.message);
+      addLog("WARN", "Trimmer gagal decode: " + err.message);
+    }
+    e.target.value = "";
+  };
+
+  window.onTrimSlider = function () {
+    if (!trimBuffer) return;
+    let s = parseInt($("trimStartSlider").value, 10) / 1000;
+    let en = parseInt($("trimEndSlider").value, 10) / 1000;
+    if (s >= en - 0.01) {
+      if (en < 0.99) en = s + 0.01; else s = en - 0.01;
+    }
+    trimStartSec = Math.max(0, s * trimBuffer.duration);
+    trimEndSec = Math.min(trimBuffer.duration, en * trimBuffer.duration);
+    $("trimStartLbl").textContent = trimStartSec.toFixed(2) + "s";
+    $("trimEndLbl").textContent = trimEndSec.toFixed(2) + "s";
+    drawWaveform();
+  };
+
+  function drawWaveform() {
+    if (!trimBuffer) return;
+    const canvas = $("waveCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#040a14";
+    ctx.fillRect(0, 0, w, h);
+
+    const data = trimBuffer.getChannelData(0);
+    const step = Math.ceil(data.length / w);
+    const amp = h / 2;
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x < w; x++) {
+      let min = 1, max = -1;
+      for (let j = 0; j < step; j++) {
+        const v = data[x * step + j] || 0;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      ctx.moveTo(x, (1 + min) * amp);
+      ctx.lineTo(x, (1 + max) * amp);
+    }
+    ctx.stroke();
+
+    // Selection overlay
+    const x1 = (trimStartSec / trimBuffer.duration) * w;
+    const x2 = (trimEndSec / trimBuffer.duration) * w;
+    ctx.fillStyle = "rgba(0, 180, 255, 0.22)";
+    ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
+    ctx.strokeStyle = "#22e58b";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x1, 0); ctx.lineTo(x1, h); ctx.stroke();
+    ctx.strokeStyle = "#ff3355";
+    ctx.beginPath(); ctx.moveTo(x2, 0); ctx.lineTo(x2, h); ctx.stroke();
+  }
+
+  window.previewTrim = function () {
+    if (!trimBuffer || !trimCtx) return;
+    stopTrimPreview();
+    if (trimCtx.state === "suspended") trimCtx.resume();
+    trimSourceNode = trimCtx.createBufferSource();
+    trimSourceNode.buffer = trimBuffer;
+    trimSourceNode.connect(trimCtx.destination);
+    const dur = Math.max(0.05, trimEndSec - trimStartSec);
+    trimSourceNode.start(0, trimStartSec, dur);
+  };
+
+  window.stopTrimPreview = function () {
+    if (trimSourceNode) {
+      try { trimSourceNode.stop(); } catch (_) {}
+      trimSourceNode = null;
+    }
+  };
+
+  function encodeTrimToWavBlob() {
+    const sr = trimBuffer.sampleRate;
+    const ch = trimBuffer.numberOfChannels;
+    const startIdx = Math.floor(trimStartSec * sr);
+    const endIdx = Math.min(trimBuffer.length, Math.floor(trimEndSec * sr));
+    const numFrames = Math.max(1, endIdx - startIdx);
+    const dataBytes = numFrames * ch * 2;
+    const buffer = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buffer);
+
+    function writeStr(off, s) { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); }
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + dataBytes, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, ch, true);
+    view.setUint32(24, sr, true);
+    view.setUint32(28, sr * ch * 2, true);
+    view.setUint16(32, ch * 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, dataBytes, true);
+
+    let offset = 44;
+    const channels = [];
+    for (let c = 0; c < ch; c++) channels.push(trimBuffer.getChannelData(c));
+    for (let i = 0; i < numFrames; i++) {
+      for (let c = 0; c < ch; c++) {
+        const sample = Math.max(-1, Math.min(1, channels[c][startIdx + i]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        offset += 2;
+      }
+    }
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
+  window.exportTrimWav = async function () {
+    if (!trimBuffer) return;
+    const blob = encodeTrimToWavBlob();
+    const fname = trimFileName + "_trim.wav";
+    if (hasNative() && window.CydhsNative.saveWavToDownloads) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        try {
+          const res = JSON.parse(window.CydhsNative.saveWavToDownloads(fname, String(reader.result || "")));
+          if (res.ok) {
+            toast("Tersimpan: " + res.path);
+            addLog("OK", "WAV disimpan ke " + res.path);
+          } else {
+            toast("Gagal simpan: " + res.error);
+          }
+        } catch (err) {
+          toast("Gagal ekspor: " + err.message);
+        }
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = fname; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast("Mengunduh " + fname);
+  };
+
+  window.sendTrimToPlayer = async function () {
+    if (!trimBuffer) return;
+    const blob = encodeTrimToWavBlob();
+    const name = trimFileName + "_trim.wav";
+    const item = {
+      id: "trk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      order: playlist.length,
+      name,
+      type: "audio/wav",
+      size: blob.size,
+      blob,
+      url: URL.createObjectURL(blob)
+    };
+    playlist.push(item);
+    await idbPut("playlist", { id: item.id, order: item.order, name: item.name, type: item.type, size: item.size, blob: item.blob });
+    renderPlaylist();
+    switchTab("player");
+    toast("Dikirim ke playlist Player");
+    addLog("OK", "Hasil trimmer dikirim ke Player: " + name);
+  };
+
+  window.sendTrimToCustomAlarm = async function () {
+    if (!trimBuffer) return;
+    const blob = encodeTrimToWavBlob();
+    const name = trimFileName + "_alarm.wav";
+    customAlarmMeta = { id: "primary", name, type: "audio/wav", blob };
+    await idbPut("custom_alarm", customAlarmMeta);
+    $("customAlarmStatus").textContent = "Custom: " + name;
+    $("selSiren").value = "custom";
+    saveCfg();
+    switchTab("sentinel");
+    toast("Hasil trimmer jadi Suara Alarm Custom");
+    addLog("OK", "Hasil trimmer dipakai sebagai Alarm Custom: " + name);
+  };
+
+  /* ==================== QWEN AI LOKAL (ON-DEMAND) ==================== */
+  function updateQwenBadge(txt, cls) {
+    $("qwenTopBadge").textContent = "AI: " + txt;
+    $("qwenTopBadge").className = "badge " + (cls || "");
+  }
+
+  window.toggleQwenSwitch = function () {
+    cfg.qwenEnabled = $("chkQwen").checked;
+    saveCfg();
+    if (cfg.qwenEnabled) {
+      updateQwenBadge("ON", "accent");
+      $("qwenStatusText").textContent = "Status: ON — mengecek llama-server...";
+      checkQwenHealth();
+    } else {
+      updateQwenBadge("OFF", "");
+      $("qwenStatusText").textContent = "Status: OFF (Mode hemat RAM & suhu)";
+    }
+  };
+
+  window.checkQwenHealth = async function () {
+    saveCfg();
+    const url = cfg.qwenUrl + "/health";
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 2200);
+      const r = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (r.ok) {
+        updateQwenBadge("READY", "ok");
+        $("qwenStatusText").textContent = "Status: Terhubung (" + cfg.qwenUrl + ")";
+        toast("Qwen llama-server terhubung!");
+      } else {
+        throw new Error("HTTP " + r.status);
+      }
+    } catch (_) {
+      updateQwenBadge(cfg.qwenEnabled ? "OFFLINE" : "OFF", "warn");
+      $("qwenStatusText").textContent = "Status: Offline (fallback parser lokal aktif)";
+      toast("llama-server belum aktif di Termux");
+    }
+  };
+
+  async function classifyIntentWithQwen(utterance) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4000);
+      const r = await fetch(cfg.qwenUrl + "/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          temperature: 0,
+          max_tokens: 16,
+          messages: [
+            { role: "system", content: "Klasifikasikan perintah musik ke SATU label saja: PLAY, STOP, NEXT, PREV, REPEAT_OFF, REPEAT_ONE, REPEAT_ALL, SHUFFLE, atau UNKNOWN." },
+            { role: "user", content: utterance }
+          ]
+        })
+      });
+      clearTimeout(t);
+      if (!r.ok) return null;
+      const j = await r.json();
+      const out = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || "").trim().toUpperCase();
+      const allowed = ["PLAY","STOP","NEXT","PREV","REPEAT_OFF","REPEAT_ONE","REPEAT_ALL","SHUFFLE"];
+      return allowed.find(a => out.includes(a)) || null;
+    } catch (_) { return null; }
+  }
+
+  window.summarizeLogs = async function () {
+    const box = $("aiSummaryBox");
+    box.classList.remove("hidden");
+    const counts = { ALERT: 0, WARN: 0, OK: 0 };
+    logs.forEach(l => { if (counts[l.level] !== undefined) counts[l.level]++; });
+    const localSummary =
+      "Ringkasan Lokal (" + logs.length + " entri)\n" +
+      "• Alert / Terpicu: " + counts.ALERT + "\n" +
+      "• Peringatan: " + counts.WARN + "\n" +
+      "• Aktivitas normal: " + counts.OK + "\n" +
+      (logs[0] ? "• Terbaru: [" + logs[0].ts + "] " + logs[0].msg : "• Belum ada kejadian.");
+
+    if (!cfg.qwenEnabled) {
+      box.textContent = localSummary + "\n\n(Qwen OFF — aktifkan saklar di atas jika ingin analisis AI lokal.)";
+      return;
+    }
+    box.textContent = "Menganalisis log via Qwen lokal...";
+    try {
+      const sample = logs.slice(0, 25).map(l => "[" + l.ts + "] " + l.level + ": " + l.msg).join("\n");
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 8000);
+      const r = await fetch(cfg.qwenUrl + "/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          temperature: 0.2,
+          max_tokens: 180,
+          messages: [
+            { role: "system", content: "Ringkas log keamanan CydhsAlarm secara singkat dalam bahasa Indonesia (maksimal 4 poin)." },
+            { role: "user", content: sample || "Tidak ada log." }
+          ]
+        })
+      });
+      clearTimeout(t);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      box.textContent = (content || localSummary).trim();
+      addLog("AI", "Ringkasan log dibuat oleh Qwen lokal.");
+    } catch (_) {
+      box.textContent = localSummary + "\n\n(Qwen tidak terjangkau — menampilkan fallback lokal.)";
+    }
+  };
+
+  window.copyLogs = function () {
+    const txt = logs.map(l => "[" + l.ts + "] " + l.level + ": " + l.msg).join("\n");
+    if (!txt) { toast("Log masih kosong"); return; }
+    if (hasNative() && window.CydhsNative.copyToClipboard) {
+      window.CydhsNative.copyToClipboard(txt);
+      toast("Log disalin");
+      return;
+    }
+    navigator.clipboard?.writeText(txt).then(() => toast("Log disalin")).catch(() => toast("Gagal menyalin"));
+  };
+
+  window.clearLogs = function () {
+    logs = [];
+    try { localStorage.removeItem(LS_LOGS); } catch (_) {}
+    renderLogs();
+    $("aiSummaryBox").classList.add("hidden");
+    toast("Log dibersihkan");
+  };
+
+  window.reqBatteryOpt = function () {
+    if (hasNative() && window.CydhsNative.requestBatteryOptimizationExemption) {
+      window.CydhsNative.requestBatteryOptimizationExemption();
+    } else {
+      toast("Fitur ini khusus versi Android APK");
+    }
+  };
+
+  window.resetAllSettings = function () {
+    if (!confirm("Reset semua pengaturan ke default? (Playlist tidak ikut dihapus)")) return;
+    localStorage.removeItem(LS_CFG);
+    cfg = JSON.parse(JSON.stringify(defaultCfg));
+    hydrateUiFromCfg();
+    toast("Pengaturan direset");
+  };
+
+  /* ==================== NATIVE CALLBACKS ==================== */
+  window.__CYDHS_NATIVE__ = {
+    onProximity: function (isNear, distance, maxRange) {
+      setMeter("prox", isNear ? 100 : 6, isNear ? "DEKAT (" + distance.toFixed(1) + "cm)" : "JAUH (" + distance.toFixed(1) + "cm)");
+      if (isNear && activeSensors.prox) {
+        triggerSensor("prox", "Proximity hardware dekat");
+      }
+    },
+    onNotifStopMusic: function () {
+      // Only stops music player; does NOT disarm alarm!
+      stopPlayer();
+      toast("Musik dihentikan dari notifikasi");
+      addLog("OK", "Tombol Stop Musik notifikasi ditekan (alarm tetap terlindungi PIN).");
+    },
+    onBackBlocked: function () {
+      openPinModal("DISARM");
+    }
+  };
+
+  /* ==================== INIT ==================== */
+  function hydrateUiFromCfg() {
+    applyHue(cfg.hue, false);
+    $("hueSlider").value = cfg.hue;
+    $("selCountdown").value = String(cfg.countdown);
+    $("selCooldown").value = String(cfg.cooldown);
+    $("selSiren").value = cfg.siren;
+    $("chkStrobe").checked = !!cfg.strobe;
+    $("chkVibrate").checked = !!cfg.vibrate;
+    $("chkWakeScreen").checked = !!cfg.wakeScreen;
+    $("chkCamFallbackProx").checked = !!cfg.camFallbackProx;
+    $("chkQwen").checked = !!cfg.qwenEnabled;
+    $("inpQwenUrl").value = cfg.qwenUrl;
+    $("selCrossfade").value = String(cfg.crossfadeSec || 0);
+    $("volRange").value = Math.round(cfg.volume * 100);
+    $("volLbl").textContent = Math.round(cfg.volume * 100) + "%";
+    $("spdRange").value = Math.round(cfg.speed * 100);
+    $("spdLbl").textContent = cfg.speed.toFixed(2) + "x";
+
+    $("btnLogicOR").classList.toggle("active-opt", cfg.logic === "OR");
+    $("btnLogicAND").classList.toggle("active-opt", cfg.logic === "AND");
+
+    ["motion", "sound", "camera", "orient"].forEach(k => {
+      const v = cfg.thresholds[k];
+      $("th-" + k).value = v;
+      $("tv-" + k).textContent = k === "orient" ? v + "°" : v;
+      $("mt-" + k).style.left = Math.min(96, Math.max(4, v)) + "%";
+    });
+
+    ["motion", "sound", "camera", "orient", "prox"].forEach(k => {
+      $("en-" + k).checked = !!cfg.sensors[k];
+    });
+    updateSensorBadge();
+
+    cfg.eq.forEach((v, i) => {
+      $("eq" + i).value = v;
+      $("eqv" + i).textContent = (v > 0 ? "+" : "") + v + "dB";
+    });
+
+    updateRepeatBadges();
+    updateQwenBadge(cfg.qwenEnabled ? "ON" : "OFF", cfg.qwenEnabled ? "accent" : "");
+    $("qwenStatusText").textContent = cfg.qwenEnabled ? "Status: ON (siap cek koneksi)" : "Status: OFF (Mode hemat RAM & suhu)";
+
+    if (hasNative()) {
+      $("envLabel").textContent = "Native APK · Loopback 127.0.0.1 · " + (hasNativeProx() ? "Prox HW" : "No Prox HW");
+      if (cfg.wakeScreen && window.CydhsNative.keepScreenOn) window.CydhsNative.keepScreenOn(true);
+    }
+  }
+
+  async function init() {
+    hydrateUiFromCfg();
+    renderLogs();
+    await restoreIdbData();
+    ["motion", "sound", "camera", "orient", "prox"].forEach(k => {
+      if (cfg.sensors[k]) startSensor(k);
+    });
+    addLog("OK", "CydhsAlarm siap (" + (hasNative() ? "Android APK" : "Browser/Termux") + ").");
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

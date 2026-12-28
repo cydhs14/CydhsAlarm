@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CydhsAlarm</string>
+    <string name="notif_channel_name">CydhsAlarm Guard</string>
+    <string name="notif_channel_desc">Menjaga sensor alarm dan pemutar musik lokal aktif di latar belakang</string>
+    <string name="notif_action_stop_music">Stop Musik</string>
+</resources>
