@@ -61,8 +61,16 @@ class MainActivity : Activity(), SensorEventListener {
     private var proximityRegistered = false
     private var baperanSensor: Sensor? = null
     private var baperanRegistered = false
-    private var baperanThreshold = 0.1f
+    private var baperanThreshold = 0.04f
     private var lastBaperanMs = 0L
+    private var baperanEngine: BaperanSeismicEngine? = null
+    private var baperanMediaPlayer: android.media.MediaPlayer? = null
+    private var baperanStartedGuard = false
+    private var baperanAutoGate = true
+    private var baperanStrict = false
+    private var baperanStandaloneAlarm = true
+    private var baperanTorchAlert = false
+    private var baperanVibrateAlert = true
 
     @Volatile
     private var alarmState: String = "IDLE"
@@ -89,6 +97,8 @@ class MainActivity : Activity(), SensorEventListener {
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
         baperanSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        ensureBaperanEngine()
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
         rootContainer = FrameLayout(this).apply {
@@ -325,17 +335,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent?) {
         val type = event?.sensor?.type ?: return
         if (type == Sensor.TYPE_LINEAR_ACCELERATION || type == Sensor.TYPE_ACCELEROMETER) {
-            if (!baperanRegistered) return
-            val v = event.values ?: return
-            val mag = kotlin.math.sqrt((v[0]*v[0] + v[1]*v[1] + v[2]*v[2]).toDouble()).toFloat()
-            val now = System.currentTimeMillis()
-            if (mag >= baperanThreshold && now - lastBaperanMs > 800L) {
-                lastBaperanMs = now
-                runOnUiThread {
-                    runOnUiThread { webView.evaluateJavascript("window.onBaperanTriggered && window.onBaperanTriggered(" + mag + ");", null) }
-                }
-            }
-            return
+            return // Ditangani penuh oleh BaperanSeismicEngine (HandlerThread independen)
         }
         if (type != Sensor.TYPE_PROXIMITY) return
         val distance = event.values.getOrNull(0) ?: return
@@ -380,6 +380,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         registerProximity(false)
+        baperanEngine?.stop()
+        stopNativeSirenOnly()
         AlarmGuardService.onStopMusicRequested = null
         if (alarmState == "IDLE") {
             stopService(Intent(this, AlarmGuardService::class.java).apply {
@@ -405,16 +407,107 @@ class MainActivity : Activity(), SensorEventListener {
             runOnUiThread { registerProximity(enabled) }
 
         @JavascriptInterface
-        fun hasBaperanSensor(): Boolean = baperanSensor != null
+        fun hasBaperanSensor(): Boolean {
+            return (baperanSensor != null) ||
+                   (sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) != null) ||
+                   (sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null)
+        }
+
+        @JavascriptInterface
+        fun isBaperanEnabled(): Boolean {
+            return getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
+                .getBoolean("enabled", false)
+        }
+
+        @JavascriptInterface
+        fun getBaperanConfigJson(): String {
+            val sp = getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
+            val en = sp.getBoolean("enabled", false)
+            val thr = sp.getFloat("threshold", 0.04f)
+            val ag = sp.getBoolean("autoGate", true)
+            val st = sp.getBoolean("strict", false)
+            val sa = sp.getBoolean("standalone", true)
+            val to = sp.getBoolean("torch", false)
+            val vb = sp.getBoolean("vibrate", true)
+            return String.format(
+                java.util.Locale.US,
+                "{\"enabled\":%b,\"threshold\":%.3f,\"autoGate\":%b,\"strict\":%b,\"standalone\":%b,\"torch\":%b,\"vibrate\":%b}",
+                en, thr, ag, st, sa, to, vb
+            )
+        }
 
         @JavascriptInterface
         fun setBaperanEnabled(enabled: Boolean) {
-            runOnUiThread { registerBaperan(enabled) }
+            runOnUiThread {
+                getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean("enabled", enabled).apply()
+                registerBaperan(enabled)
+            }
         }
 
         @JavascriptInterface
         fun setBaperanSensitivity(threshold: Float) {
-            baperanThreshold = threshold.coerceIn(0.05f, 2.0f)
+            val safe = threshold.coerceIn(0.015f, 1.0f)
+            baperanThreshold = safe
+            baperanEngine?.userThreshold = safe
+            getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
+                .edit().putFloat("threshold", safe).apply()
+        }
+
+        @JavascriptInterface
+        fun setBaperanConfig(
+            enabled: Boolean,
+            threshold: Float,
+            autoGate: Boolean,
+            strict: Boolean,
+            standalone: Boolean,
+            torch: Boolean,
+            vibrate: Boolean
+        ) {
+            runOnUiThread {
+                val safe = threshold.coerceIn(0.015f, 1.0f)
+                baperanThreshold = safe
+                baperanAutoGate = autoGate
+                baperanStrict = strict
+                baperanStandaloneAlarm = standalone
+                baperanTorchAlert = torch
+                baperanVibrateAlert = vibrate
+                getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE).edit()
+                    .putBoolean("enabled", enabled)
+                    .putFloat("threshold", safe)
+                    .putBoolean("autoGate", autoGate)
+                    .putBoolean("strict", strict)
+                    .putBoolean("standalone", standalone)
+                    .putBoolean("torch", torch)
+                    .putBoolean("vibrate", vibrate)
+                    .apply()
+                ensureBaperanEngine()
+                applyBaperanParams()
+                registerBaperan(enabled)
+            }
+        }
+
+        @JavascriptInterface
+        fun recalibrateBaperan() {
+            runOnUiThread { baperanEngine?.requestRecalibrate() }
+        }
+
+        @JavascriptInterface
+        fun resetBaperanPeak() {
+            runOnUiThread { baperanEngine?.resetPeak() }
+        }
+
+        @JavascriptInterface
+        fun simulateBaperan() {
+            runOnUiThread {
+                ensureBaperanEngine()
+                baperanEngine?.simulateTrigger()
+            }
+        }
+
+        @JavascriptInterface
+        fun stopBaperanAlarm() {
+            runOnUiThread { stopBaperanNativeAlarm(true) }
         }
         }
 
@@ -566,15 +659,180 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    private fun ensureBaperanEngine() {
+        val sp = getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
+        baperanThreshold = sp.getFloat("threshold", baperanThreshold).coerceIn(0.015f, 1.0f)
+        baperanAutoGate = sp.getBoolean("autoGate", true)
+        baperanStrict = sp.getBoolean("strict", false)
+        baperanStandaloneAlarm = sp.getBoolean("standalone", true)
+        baperanTorchAlert = sp.getBoolean("torch", false)
+        baperanVibrateAlert = sp.getBoolean("vibrate", true)
+
+        if (baperanEngine == null) {
+            baperanEngine = BaperanSeismicEngine(this, object : BaperanSeismicEngine.Callback {
+                override fun onStatus(status: BaperanSeismicEngine.Status) {
+                    val js = String.format(
+                        java.util.Locale.US,
+                        "window.onBaperanStatus && window.onBaperanStatus(%b,'%s','%s',%.4f,%.4f,%.4f,%.4f,%.2f,'%s');",
+                        status.active, status.sensorName, status.state,
+                        status.liveMag, status.peakMag, status.noiseFloor,
+                        status.effectiveThreshold, status.staLtaRatio, status.axisHint
+                    )
+                    webView.evaluateJavascript(js, null)
+                }
+
+                override fun onTrigger(event: BaperanSeismicEngine.TriggerEvent) {
+                    lastBaperanMs = System.currentTimeMillis()
+                    baperanEngine?.muteFor(6500L)
+                    val msg = String.format(
+                        java.util.Locale.US,
+                        "[%s] %.3f m/s² (STA/LTA %.1fx) • %s",
+                        event.reason, event.peakMag, event.staLtaRatio, event.axisHint
+                    )
+                    triggerBaperanNativeAlarm(msg)
+                    val safeMsg = msg.replace("'", "\\'")
+                    val safeReason = event.reason.replace("'", "\\'")
+                    val safeAxis = event.axisHint.replace("'", "\\'")
+                    val js = String.format(
+                        java.util.Locale.US,
+                        "window.onBaperanTriggered && window.onBaperanTriggered(%.4f,'%s',%.2f,'%s','%s');",
+                        event.peakMag, safeReason, event.staLtaRatio, safeAxis, safeMsg
+                    )
+                    webView.evaluateJavascript(js, null)
+                }
+            })
+        }
+        applyBaperanParams()
+    }
+
+    private fun applyBaperanParams() {
+        baperanEngine?.let { eng ->
+            eng.userThreshold = baperanThreshold.coerceIn(0.015f, 1.0f)
+            eng.autoNoiseGate = baperanAutoGate
+            eng.requiredHits = if (baperanStrict) 3 else 2
+            eng.staLtaTrigger = if (baperanStrict) 3.6f else 2.8f
+        }
+    }
+
+    private fun startBaperanGuardNotification(title: String, subtitle: String, forceStart: Boolean) {
+        try {
+            val running = AlarmGuardService.isRunning
+            val intent = android.content.Intent(this@MainActivity, AlarmGuardService::class.java).apply {
+                action = if (!running || forceStart) AlarmGuardService.ACTION_START else AlarmGuardService.ACTION_UPDATE
+                putExtra(AlarmGuardService.EXTRA_TITLE, title)
+                putExtra(AlarmGuardService.EXTRA_SUBTITLE, subtitle)
+            }
+            if (!running) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
+                baperanStartedGuard = true
+            } else {
+                startService(intent)
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun triggerBaperanNativeAlarm(detail: String) {
+        startBaperanGuardNotification("GEMPA / GETAR TERDETEKSI", detail, true)
+        if (baperanVibrateAlert) {
+            try {
+                startService(android.content.Intent(this@MainActivity, AlarmGuardService::class.java).apply {
+                    action = AlarmGuardService.ACTION_VIBRATE
+                    putExtra(AlarmGuardService.EXTRA_ENABLED, true)
+                })
+            } catch (_: Throwable) {}
+        }
+        if (baperanTorchAlert) {
+            try {
+                startService(android.content.Intent(this@MainActivity, AlarmGuardService::class.java).apply {
+                    action = AlarmGuardService.ACTION_TORCH
+                    putExtra(AlarmGuardService.EXTRA_ENABLED, true)
+                })
+            } catch (_: Throwable) {}
+        }
+        if (baperanStandaloneAlarm || alarmState != "ARMED") {
+            startNativeAlarmSiren()
+        }
+    }
+
+    private fun startNativeAlarmSiren() {
+        stopNativeSirenOnly()
+        try {
+            val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)
+            if (uri != null) {
+                val mp = android.media.MediaPlayer()
+                mp.setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                mp.setDataSource(applicationContext, uri)
+                mp.isLooping = true
+                mp.setVolume(1.0f, 1.0f)
+                mp.prepare()
+                mp.start()
+                baperanMediaPlayer = mp
+            }
+        } catch (_: Throwable) {
+            try {
+                val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100)
+                tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1200)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun stopNativeSirenOnly() {
+        try {
+            baperanMediaPlayer?.stop()
+        } catch (_: Throwable) {}
+        try {
+            baperanMediaPlayer?.release()
+        } catch (_: Throwable) {}
+        baperanMediaPlayer = null
+    }
+
+    private fun stopBaperanNativeAlarm(updateGuard: Boolean) {
+        baperanEngine?.muteFor(2500L)
+        stopNativeSirenOnly()
+        try {
+            startService(android.content.Intent(this@MainActivity, AlarmGuardService::class.java).apply {
+                action = AlarmGuardService.ACTION_VIBRATE
+                putExtra(AlarmGuardService.EXTRA_ENABLED, false)
+            })
+            startService(android.content.Intent(this@MainActivity, AlarmGuardService::class.java).apply {
+                action = AlarmGuardService.ACTION_TORCH
+                putExtra(AlarmGuardService.EXTRA_ENABLED, false)
+            })
+        } catch (_: Throwable) {}
+        if (updateGuard && AlarmGuardService.isRunning) {
+            val active = baperanEngine?.isRunning() == true
+            startBaperanGuardNotification(
+                if (active) "Baperan Aktif (Ultra/Gempa)" else "CydhsAlarm Guard Aktif",
+                if (active) "DSP seismik memantau getaran..." else "Menjaga sensor & pemutar musik lokal",
+                false
+            )
+        }
+    }
+
     private fun registerBaperan(enable: Boolean) {
-        val sm = sensorManager ?: return
-        val bs = baperanSensor ?: return
-        if (enable && !baperanRegistered) {
-            sm.registerListener(this, bs, SensorManager.SENSOR_DELAY_GAME)
-            baperanRegistered = true
-        } else if (!enable && baperanRegistered) {
-            sm.unregisterListener(this, bs)
+        ensureBaperanEngine()
+        if (enable) {
+            startBaperanGuardNotification("Baperan Aktif (Ultra/Gempa)", "Kalibrasi DSP seismik...", false)
+            baperanEngine?.start(resetCalibration = true)
+            baperanRegistered = baperanEngine?.isRunning() == true
+        } else {
+            baperanEngine?.stop()
+            stopBaperanNativeAlarm(false)
             baperanRegistered = false
+            if (baperanStartedGuard && alarmState == "IDLE" && AlarmGuardService.isRunning) {
+                startBaperanGuardNotification("CydhsAlarm Siaga", "Mode Baperan dimatikan", false)
+            }
         }
     }
 }
