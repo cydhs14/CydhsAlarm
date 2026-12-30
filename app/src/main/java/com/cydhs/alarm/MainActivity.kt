@@ -409,6 +409,8 @@ class MainActivity : Activity(), SensorEventListener {
         fun setProximityEnabled(enabled: Boolean) {
             runOnUiThread { registerProximity(enabled) }
 
+        }
+
         @JavascriptInterface
         fun hasBaperanSensor(): Boolean {
             return (baperanSensor != null) ||
@@ -627,7 +629,6 @@ class MainActivity : Activity(), SensorEventListener {
                     android.util.Log.e("Baperan", baperanLastErr, t)
                 }
             }
-        }
         }
 
         @JavascriptInterface

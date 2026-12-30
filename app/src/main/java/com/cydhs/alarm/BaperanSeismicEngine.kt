@@ -63,8 +63,6 @@ class BaperanSeismicEngine(
     @Volatile private var isLinearSensor = false
     @Volatile private var sensorLabel = "NONE"
     @Volatile private var receivedAnyEvent = false
-        evCount = 0L
-        lastErr = ""
     @Volatile private var evCount = 0L
     @Volatile private var lastErr = ""
     @Volatile private var lastStatus = Status(false, "-", "OFF", 0f, 0f, 0f, 0.035f, 0f, "-")
@@ -152,6 +150,8 @@ class BaperanSeismicEngine(
         isLinearSensor = (linear != null)
         sensorLabel = if (isLinearSensor) "LINEAR_ACCEL" else "ACCEL+HPF"
         receivedAnyEvent = false
+        evCount = 0L
+        lastErr = ""
 
         running = true
         lastEventNs = 0L
