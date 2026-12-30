@@ -63,8 +63,13 @@ class BaperanSeismicEngine(
     @Volatile private var isLinearSensor = false
     @Volatile private var sensorLabel = "NONE"
     @Volatile private var receivedAnyEvent = false
+        evCount = 0L
+        lastErr = ""
+    @Volatile private var evCount = 0L
+    @Volatile private var lastErr = ""
+    @Volatile private var lastStatus = Status(false, "-", "OFF", 0f, 0f, 0f, 0.035f, 0f, "-")
 
-    @Volatile var userThreshold: Float = 0.040f
+    @Volatile var userThreshold: Float = 0.035f
     @Volatile var autoNoiseGate: Boolean = true
     @Volatile var requiredHits: Int = 2
     @Volatile var staLtaTrigger: Float = 2.8f
@@ -105,6 +110,7 @@ class BaperanSeismicEngine(
             activeSensor = raw
             isLinearSensor = false
             sensorLabel = "ACCEL+HPF(FB)"
+            android.util.Log.i("Baperan", "failover -> ACCEL+HPF(FB)")
             gravInit = false
             lastEventNs = 0L
             filtX = 0f; filtY = 0f; filtZ = 0f
@@ -121,6 +127,9 @@ class BaperanSeismicEngine(
     }
 
     fun isRunning(): Boolean = running
+    fun getSnapshot(): Status = lastStatus
+    fun getEventCount(): Long = evCount
+    fun getLastError(): String = lastErr
 
     fun start(resetCalibration: Boolean = true) {
         if (running) {
@@ -133,6 +142,8 @@ class BaperanSeismicEngine(
         val chosen = linear ?: raw
         if (chosen == null) {
             sensorLabel = "UNAVAILABLE"
+            lastErr = "NO_SENSOR"
+            android.util.Log.w("Baperan", "start() NO_SENSOR")
             pushStatus("OFF", 0f, 0f, computeEffectiveThreshold(), 0f, "-")
             return
         }
@@ -187,6 +198,7 @@ class BaperanSeismicEngine(
             }
         }
 
+        android.util.Log.i("Baperan", "start() ok=$ok sensor=$sensorLabel")
         if (isLinearSensor) {
             handler.postDelayed(failoverRunnable, 1500L)
         }
@@ -244,6 +256,8 @@ class BaperanSeismicEngine(
     override fun onSensorChanged(event: SensorEvent?) {
         if (!running || event == null) return
         receivedAnyEvent = true
+        evCount += 1L
+        if (evCount == 1L) android.util.Log.i("Baperan", "first event from $sensorLabel")
         val nowMs = SystemClock.elapsedRealtime()
 
         val dt = if (lastEventNs == 0L) 0.02f
@@ -404,6 +418,7 @@ class BaperanSeismicEngine(
 
     private fun pushStatus(state: String, live: Float, noise: Float, eff: Float, ratio: Float, axis: String) {
         val st = Status(running, sensorLabel, state, live, peakMag, noise, eff, ratio, axis)
+        lastStatus = st
         mainHandler.post { callback.onStatus(st) }
     }
 

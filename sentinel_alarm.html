@@ -586,18 +586,28 @@
     <span id="bpBadge" style="padding:2px 8px;border-radius:999px;background:#1e293b;color:#94a3b8;font-weight:700;">OFF</span>
   </div>
   <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:6px;">
-    <span>Noise: <b id="bpNoise">-</b> | Eff: <b id="bpEff">0.040</b></span>
+    <span>Noise: <b id="bpNoise">-</b> | Eff: <b id="bpEff">0.035</b></span>
     <span>STA/LTA: <b id="bpRatio">0.00x</b></span>
   </div>
 
-  <!-- Slider Sensitivitas (0.015 - 0.500 m/s²) -->
-  <div style="margin-top:4px;display:flex;align-items:center;gap:10px;">
-    <input type="range" id="baperanRange" min="0.015" max="0.500" step="0.005" value="0.040" style="flex:1;accent-color:#38bdf8;" />
-    <span id="baperanVal" style="min-width:48px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;">0.040</span>
+  <!-- Slider Sensitivitas Intuitif (Kiri 0% = Tahan, Kanan 100% = Ultra Peka) -->
+  <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#94a3b8;margin-top:4px;">
+    <span>Tahan Getar (0.500)</span>
+    <span id="baperanVal" style="color:#e2e8f0;font-weight:700;font-variant-numeric:tabular-nums;">76% • 0.035 m/s²</span>
+    <span>Ultra Peka (0.015)</span>
+  </div>
+  <div style="margin:3px 0 6px;display:flex;align-items:center;">
+    <input type="range" id="baperanRange" min="0" max="100" step="1" value="76" style="flex:1;accent-color:#38bdf8;" />
+  </div>
+
+  <!-- Volume Alarm -->
+  <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;margin:4px 0 8px;">
+    <span>Vol Alarm: <b id="bpVol">-</b></span>
+    <button type="button" id="bpMaxVolBtn" style="background:#1e293b;color:#fde68a;border:1px solid #f59e0b;border-radius:999px;padding:3px 10px;font-size:10.5px;font-weight:700;">Max Vol</button>
   </div>
 
   <!-- Opsi Cerdas -->
-  <div style="display:flex;flex-wrap:wrap;gap:10px 14px;font-size:11.5px;color:#cbd5e1;margin:9px 0 10px;">
+  <div style="display:flex;flex-wrap:wrap;gap:10px 14px;font-size:11.5px;color:#cbd5e1;margin:6px 0 10px;">
     <label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" id="bpAutoGate" checked /> Auto Noise Gate</label>
     <label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" id="bpStrict" /> Anti-False 3-Hit</label>
     <label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" id="bpStandalone" checked /> Bunyi walau Mode 1 OFF</label>
@@ -614,10 +624,22 @@
   </div>
 
   <div id="bpInfo" style="font-size:11px;color:#94a3b8;margin-top:8px;">Sensor: - • Arah: -</div>
+  <div id="bpDiag" style="font-size:10px;color:#64748b;margin-top:3px;word-break:break-word;">Diag: menunggu bridge...</div>
   <div id="bpLastTrig" style="font-size:11px;color:#fda4af;margin-top:3px;min-height:14px;"></div>
 </div>
 <script>
 (function () {
+  const THR_MAX = 0.500;
+  const THR_MIN = 0.015;
+  function pctToThr(p) {
+    const c = Math.max(0, Math.min(100, Number(p) || 0));
+    return THR_MAX * Math.pow(THR_MIN / THR_MAX, c / 100);
+  }
+  function thrToPct(t) {
+    const c = Math.max(THR_MIN, Math.min(THR_MAX, Number(t) || 0.035));
+    return Math.round(100 * Math.log(c / THR_MAX) / Math.log(THR_MIN / THR_MAX));
+  }
+
   const panel = document.getElementById("sentinel-baperan-panel");
   const cb = document.getElementById("baperanEnabledCb");
   const rng = document.getElementById("baperanRange");
@@ -629,66 +651,149 @@
   const torch = document.getElementById("bpTorch");
   const badge = document.getElementById("bpBadge");
   const info = document.getElementById("bpInfo");
+  const diag = document.getElementById("bpDiag");
+  const volEl = document.getElementById("bpVol");
   const lastTrig = document.getElementById("bpLastTrig");
+
+  let loadedFromNative = false;
+  let lastResp = "-";
+  let lastShownTrig = "";
+
+  function updateSliderLabel() {
+    const p = parseInt(rng.value, 10) || 0;
+    const thr = pctToThr(p);
+    lbl.textContent = p + "% • " + thr.toFixed(3) + " m/s²";
+    return thr;
+  }
 
   function paintBorder() {
     panel.style.borderColor = cb.checked ? "#f43f5e" : "#334155";
     panel.style.background = cb.checked ? "#1b111c" : "#0f172a";
   }
 
-  function loadSavedConfig() {
-    const n = window.CydhsNative;
-    if (n && typeof n.getBaperanConfigJson === "function") {
-      try {
-        const cfg = JSON.parse(n.getBaperanConfigJson());
-        cb.checked = !!cfg.enabled;
-        if (typeof cfg.threshold === "number") rng.value = cfg.threshold.toFixed(3);
-        autoGate.checked = cfg.autoGate !== false;
-        strict.checked = !!cfg.strict;
-        standalone.checked = cfg.standalone !== false;
-        vib.checked = cfg.vibrate !== false;
-        torch.checked = !!cfg.torch;
-      } catch (e) {}
-    }
-    lbl.textContent = parseFloat(rng.value).toFixed(3);
-    paintBorder();
-  }
-
-  function syncBaperan() {
-    const native = window.CydhsNative;
-    const enabled = !!(cb && cb.checked);
-    const val = rng ? parseFloat(rng.value) : 0.04;
-    if (lbl) lbl.textContent = val.toFixed(3);
-    paintBorder();
-    if (!native) return;
-    if (typeof native.hasBaperanSensor === "function" && !native.hasBaperanSensor()) {
-      info.textContent = "Sensor akselerometer tidak tersedia di perangkat ini.";
-      return;
-    }
-    if (typeof native.setBaperanConfig === "function") {
-      native.setBaperanConfig(enabled, val, !!autoGate.checked, !!strict.checked, !!standalone.checked, !!torch.checked, !!vib.checked);
-    } else {
-      if (typeof native.setBaperanSensitivity === "function") native.setBaperanSensitivity(val);
-      if (typeof native.setBaperanEnabled === "function") native.setBaperanEnabled(enabled);
-    }
-  }
-
-  window.onBaperanStatus = (active, sensorName, state, live, peak, noise, eff, ratio, axis) => {
+  function applyStatus(active, sensorName, state, live, peak, noise, eff, ratio, axis, ev, vol, maxVol, lastCall, lastErr, trigMsg) {
     document.getElementById("bpLive").textContent = Number(live || 0).toFixed(3);
     document.getElementById("bpPeak").textContent = Number(peak || 0).toFixed(3);
     document.getElementById("bpNoise").textContent = Number(noise || 0).toFixed(3);
     document.getElementById("bpEff").textContent = Number(eff || 0).toFixed(3);
     document.getElementById("bpRatio").textContent = Number(ratio || 0).toFixed(2) + "x";
-    badge.textContent = state;
+    badge.textContent = state || "OFF";
     badge.style.background = state === "ARMED" ? "#064e3b" : (state === "CALIBRATING" ? "#78350f" : (state === "MUTED" ? "#7f1d1d" : "#1e293b"));
     badge.style.color = state === "ARMED" ? "#6ee7b7" : (state === "CALIBRATING" ? "#fde68a" : "#e2e8f0");
-    info.textContent = "Sensor: " + sensorName + " • Arah: " + axis;
+    info.textContent = "Sensor: " + (sensorName || "-") + (ev !== undefined ? (" (ev=" + ev + ")") : "") + " • Arah: " + (axis || "-");
+    if (vol !== undefined && maxVol !== undefined && maxVol > 0) {
+      volEl.textContent = vol + "/" + maxVol + (vol < 6 ? " (pelan!)" : "");
+      volEl.style.color = vol < 6 ? "#fbbf24" : "#6ee7b7";
+    }
+    if (lastCall !== undefined || lastErr !== undefined) {
+      const errTxt = lastErr ? (" | Err=" + lastErr) : "";
+      diag.textContent = "Diag: Bridge=OK | Resp=" + lastResp + " | Native=" + (lastCall || "-") + errTxt;
+      diag.style.color = lastErr ? "#fca5a5" : "#64748b";
+    }
+    if (trigMsg && trigMsg !== lastShownTrig) {
+      lastShownTrig = trigMsg;
+      lastTrig.textContent = new Date().toLocaleTimeString() + " — " + trigMsg;
+    }
+  }
+
+  function loadSavedConfig() {
+    const n = window.CydhsNative;
+    if (!n) {
+      diag.textContent = "Diag: Bridge=MISSING (window.CydhsNative undefined)";
+      diag.style.color = "#fca5a5";
+      return false;
+    }
+    if (typeof n.getBaperanConfigJson === "function") {
+      try {
+        const cfg = JSON.parse(n.getBaperanConfigJson());
+        cb.checked = !!cfg.enabled;
+        if (typeof cfg.threshold === "number") rng.value = String(thrToPct(cfg.threshold));
+        autoGate.checked = cfg.autoGate !== false;
+        strict.checked = !!cfg.strict;
+        standalone.checked = cfg.standalone !== false;
+        vib.checked = cfg.vibrate !== false;
+        torch.checked = !!cfg.torch;
+        lastResp = "loaded";
+      } catch (e) {
+        lastResp = "loadErr:" + e;
+      }
+    }
+    updateSliderLabel();
+    paintBorder();
+    if (cb.checked) syncBaperan();
+    return true;
+  }
+
+  function syncBaperan() {
+    const n = window.CydhsNative;
+    const enabled = !!(cb && cb.checked);
+    const thr = updateSliderLabel();
+    paintBorder();
+    if (!n) {
+      lastResp = "NO_BRIDGE";
+      diag.textContent = "Diag: Bridge=MISSING (window.CydhsNative undefined)";
+      diag.style.color = "#fca5a5";
+      return;
+    }
+    try {
+      const payload = JSON.stringify({
+        enabled: enabled,
+        threshold: Number(thr.toFixed(4)),
+        autoGate: !!autoGate.checked,
+        strict: !!strict.checked,
+        standalone: !!standalone.checked,
+        torch: !!torch.checked,
+        vibrate: !!vib.checked
+      });
+      if (typeof n.setBaperanConfigJson === "function") {
+        lastResp = n.setBaperanConfigJson(payload);
+      } else if (typeof n.setBaperanConfig === "function") {
+        n.setBaperanConfig(enabled, thr, !!autoGate.checked, !!strict.checked, !!standalone.checked, !!torch.checked, !!vib.checked);
+        lastResp = "sentLegacy";
+      } else {
+        lastResp = "NO_SET_FN";
+      }
+      diag.textContent = "Diag: Bridge=OK | Resp=" + lastResp;
+      diag.style.color = String(lastResp).startsWith("ERR") ? "#fca5a5" : "#64748b";
+    } catch (e) {
+      lastResp = "syncErr:" + e;
+      diag.textContent = "Diag: " + lastResp;
+      diag.style.color = "#fca5a5";
+    }
+  }
+
+  function pollStatus() {
+    const n = window.CydhsNative;
+    if (!n) {
+      diag.textContent = "Diag: Bridge=MISSING (window.CydhsNative undefined)";
+      diag.style.color = "#fca5a5";
+      return;
+    }
+    if (!loadedFromNative) {
+      loadedFromNative = loadSavedConfig();
+    }
+    if (typeof n.getBaperanStatusJson !== "function") {
+      diag.textContent = "Diag: Bridge=OLD (getBaperanStatusJson missing)";
+      diag.style.color = "#fbbf24";
+      return;
+    }
+    try {
+      const s = JSON.parse(n.getBaperanStatusJson());
+      applyStatus(s.running, s.sensor, s.state, s.live, s.peak, s.noise, s.eff, s.ratio, s.axis, s.ev, s.vol, s.maxVol, s.lastCall, s.lastErr, s.lastTrig);
+    } catch (e) {
+      diag.textContent = "Diag: PollErr=" + e;
+      diag.style.color = "#fca5a5";
+    }
+  }
+
+  window.onBaperanStatus = (active, sensorName, state, live, peak, noise, eff, ratio, axis) => {
+    applyStatus(active, sensorName, state, live, peak, noise, eff, ratio, axis);
   };
 
   window.onBaperanTriggered = (mag, reason, ratio, axis, msg) => {
-    const t = new Date().toLocaleTimeString();
     const detail = msg || ("Gempa/gerak terdeteksi (" + Number(mag || 0).toFixed(3) + " m/s²)");
-    lastTrig.textContent = t + " — " + detail;
+    lastShownTrig = detail;
+    lastTrig.textContent = new Date().toLocaleTimeString() + " — " + detail;
     if (typeof window.appendSentinelLog === "function") window.appendSentinelLog("6. BAPERAN " + detail);
     if (!standalone.checked && typeof triggerAlarm === "function") {
       triggerAlarm("SENSOR_BAPERAN", detail);
@@ -696,7 +801,7 @@
   };
 
   cb.addEventListener("change", syncBaperan);
-  rng.addEventListener("input", () => { lbl.textContent = parseFloat(rng.value).toFixed(3); });
+  rng.addEventListener("input", updateSliderLabel);
   rng.addEventListener("change", syncBaperan);
   autoGate.addEventListener("change", syncBaperan);
   strict.addEventListener("change", syncBaperan);
@@ -704,16 +809,28 @@
   vib.addEventListener("change", syncBaperan);
   torch.addEventListener("change", syncBaperan);
 
-  document.getElementById("bpCalibBtn").addEventListener("click", () => window.CydhsNative?.recalibrateBaperan?.());
-  document.getElementById("bpResetBtn").addEventListener("click", () => window.CydhsNative?.resetBaperanPeak?.());
-  document.getElementById("bpSimBtn").addEventListener("click", () => window.CydhsNative?.simulateBaperan?.());
+  document.getElementById("bpMaxVolBtn").addEventListener("click", () => {
+    try { lastResp = window.CydhsNative?.setAlarmVolumeMax?.() || "NO_FN"; } catch (e) { lastResp = "volErr:" + e; }
+  });
+  document.getElementById("bpCalibBtn").addEventListener("click", () => {
+    try { window.CydhsNative?.recalibrateBaperan?.(); lastResp = "recalib"; } catch (e) { lastResp = "calErr:" + e; }
+  });
+  document.getElementById("bpResetBtn").addEventListener("click", () => {
+    try { window.CydhsNative?.resetBaperanPeak?.(); lastResp = "reset"; } catch (e) { lastResp = "rstErr:" + e; }
+  });
+  document.getElementById("bpSimBtn").addEventListener("click", () => {
+    try { window.CydhsNative?.simulateBaperan?.(); lastResp = "sim"; } catch (e) { lastResp = "simErr:" + e; }
+  });
   document.getElementById("bpStopBtn").addEventListener("click", () => {
-    window.CydhsNative?.stopBaperanAlarm?.();
+    try { window.CydhsNative?.stopBaperanAlarm?.(); lastResp = "stop"; } catch (e) { lastResp = "stpErr:" + e; }
     if (typeof window.stopAlarm === "function") { try { window.stopAlarm(); } catch (e) {} }
   });
 
-  window.addEventListener("load", () => { loadSavedConfig(); syncBaperan(); });
-  loadSavedConfig();
+  updateSliderLabel();
+  paintBorder();
+  window.addEventListener("load", pollStatus);
+  setTimeout(pollStatus, 150);
+  setInterval(pollStatus, 250);
 })();
 </script>
 <!-- /SENTINEL_BAPERAN_BLOCK -->

@@ -71,6 +71,9 @@ class MainActivity : Activity(), SensorEventListener {
     private var baperanStandaloneAlarm = true
     private var baperanTorchAlert = false
     private var baperanVibrateAlert = true
+    private var baperanLastErr = ""
+    private var baperanLastCall = "-"
+    private var baperanLastTrig = ""
 
     @Volatile
     private var alarmState: String = "IDLE"
@@ -342,7 +345,7 @@ class MainActivity : Activity(), SensorEventListener {
         val maxRange = proximitySensor?.maximumRange ?: 5f
         val isNear = distance < maxRange && distance < 5f
         val js = "if(window.__CYDHS_NATIVE__&&window.__CYDHS_NATIVE__.onProximity){window.__CYDHS_NATIVE__.onProximity($isNear,$distance,$maxRange);}"
-        runOnUiThread { webView.evaluateJavascript(js, null) }
+        runOnUiThread { try { webView.evaluateJavascript(js, null) } catch (_: Throwable) {} }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -422,26 +425,76 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun getBaperanConfigJson(): String {
             val sp = getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
-            val en = sp.getBoolean("enabled", false)
-            val thr = sp.getFloat("threshold", 0.04f)
-            val ag = sp.getBoolean("autoGate", true)
-            val st = sp.getBoolean("strict", false)
-            val sa = sp.getBoolean("standalone", true)
-            val to = sp.getBoolean("torch", false)
-            val vb = sp.getBoolean("vibrate", true)
-            return String.format(
-                java.util.Locale.US,
-                "{\"enabled\":%b,\"threshold\":%.3f,\"autoGate\":%b,\"strict\":%b,\"standalone\":%b,\"torch\":%b,\"vibrate\":%b}",
-                en, thr, ag, st, sa, to, vb
-            )
+            val o = org.json.JSONObject()
+            o.put("enabled", sp.getBoolean("enabled", false))
+            o.put("threshold", sp.getFloat("threshold", 0.035f).toDouble())
+            o.put("autoGate", sp.getBoolean("autoGate", true))
+            o.put("strict", sp.getBoolean("strict", false))
+            o.put("standalone", sp.getBoolean("standalone", true))
+            o.put("torch", sp.getBoolean("torch", false))
+            o.put("vibrate", sp.getBoolean("vibrate", true))
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun getBaperanStatusJson(): String {
+            val o = org.json.JSONObject()
+            try {
+                val eng = baperanEngine
+                val st = eng?.getSnapshot()
+                val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                val vol = am.getStreamVolume(android.media.AudioManager.STREAM_ALARM)
+                val maxVol = am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)
+                val engErr = eng?.getLastError() ?: ""
+                o.put("running", eng?.isRunning() ?: false)
+                o.put("hasSensor", hasBaperanSensor())
+                o.put("sensor", st?.sensorName ?: "-")
+                o.put("state", st?.state ?: "OFF")
+                o.put("live", (st?.liveMag ?: 0f).toDouble())
+                o.put("peak", (st?.peakMag ?: 0f).toDouble())
+                o.put("noise", (st?.noiseFloor ?: 0f).toDouble())
+                o.put("eff", (st?.effectiveThreshold ?: baperanThreshold).toDouble())
+                o.put("ratio", (st?.staLtaRatio ?: 0f).toDouble())
+                o.put("axis", st?.axisHint ?: "-")
+                o.put("ev", eng?.getEventCount() ?: 0L)
+                o.put("vol", vol)
+                o.put("maxVol", maxVol)
+                o.put("lastCall", baperanLastCall)
+                o.put("lastErr", if (engErr.isNotEmpty()) engErr else baperanLastErr)
+                o.put("lastTrig", baperanLastTrig)
+            } catch (t: Throwable) {
+                o.put("lastErr", "STAT:${t.javaClass.simpleName}:${t.message}")
+            }
+            return o.toString()
+        }
+
+        @JavascriptInterface
+        fun setAlarmVolumeMax(): String {
+            return try {
+                val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                val maxVol = am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)
+                am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, maxVol, 0)
+                baperanLastCall = "volMax:$maxVol"
+                "OK|$maxVol/$maxVol"
+            } catch (t: Throwable) {
+                baperanLastErr = "VOL:${t.javaClass.simpleName}:${t.message}"
+                "ERR|$baperanLastErr"
+            }
         }
 
         @JavascriptInterface
         fun setBaperanEnabled(enabled: Boolean) {
+            baperanLastCall = "en:$enabled"
+            android.util.Log.i("Baperan", "bridge setBaperanEnabled($enabled)")
             runOnUiThread {
-                getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean("enabled", enabled).apply()
-                registerBaperan(enabled)
+                try {
+                    getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("enabled", enabled).apply()
+                    registerBaperan(enabled)
+                } catch (t: Throwable) {
+                    baperanLastErr = "EN:${t.javaClass.simpleName}:${t.message}"
+                    android.util.Log.e("Baperan", baperanLastErr, t)
+                }
             }
         }
 
@@ -450,6 +503,7 @@ class MainActivity : Activity(), SensorEventListener {
             val safe = threshold.coerceIn(0.015f, 1.0f)
             baperanThreshold = safe
             baperanEngine?.userThreshold = safe
+            baperanLastCall = String.format(java.util.Locale.US, "thr:%.3f", safe)
             getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE)
                 .edit().putFloat("threshold", safe).apply()
         }
@@ -464,14 +518,39 @@ class MainActivity : Activity(), SensorEventListener {
             torch: Boolean,
             vibrate: Boolean
         ) {
-            runOnUiThread {
-                val safe = threshold.coerceIn(0.015f, 1.0f)
+            val o = org.json.JSONObject()
+            o.put("enabled", enabled)
+            o.put("threshold", threshold.toDouble())
+            o.put("autoGate", autoGate)
+            o.put("strict", strict)
+            o.put("standalone", standalone)
+            o.put("torch", torch)
+            o.put("vibrate", vibrate)
+            setBaperanConfigJson(o.toString())
+        }
+
+        @JavascriptInterface
+        fun setBaperanConfigJson(json: String): String {
+            return try {
+                val o = org.json.JSONObject(json)
+                val enabled = o.optBoolean("enabled", false)
+                val safe = o.optDouble("threshold", 0.035).toFloat().coerceIn(0.015f, 1.0f)
+                val autoGate = o.optBoolean("autoGate", true)
+                val strict = o.optBoolean("strict", false)
+                val standalone = o.optBoolean("standalone", true)
+                val torch = o.optBoolean("torch", false)
+                val vibrate = o.optBoolean("vibrate", true)
+
                 baperanThreshold = safe
                 baperanAutoGate = autoGate
                 baperanStrict = strict
                 baperanStandaloneAlarm = standalone
                 baperanTorchAlert = torch
                 baperanVibrateAlert = vibrate
+                baperanLastErr = ""
+                baperanLastCall = String.format(java.util.Locale.US, "cfg:en=%b,thr=%.3f", enabled, safe)
+                android.util.Log.i("Baperan", "bridge $baperanLastCall")
+
                 getSharedPreferences("cydhs_baperan", android.content.Context.MODE_PRIVATE).edit()
                     .putBoolean("enabled", enabled)
                     .putFloat("threshold", safe)
@@ -481,33 +560,73 @@ class MainActivity : Activity(), SensorEventListener {
                     .putBoolean("torch", torch)
                     .putBoolean("vibrate", vibrate)
                     .apply()
-                ensureBaperanEngine()
-                applyBaperanParams()
-                registerBaperan(enabled)
+
+                runOnUiThread {
+                    try {
+                        ensureBaperanEngine()
+                        applyBaperanParams()
+                        registerBaperan(enabled)
+                    } catch (t: Throwable) {
+                        baperanLastErr = "UI:${t.javaClass.simpleName}:${t.message}"
+                        android.util.Log.e("Baperan", baperanLastErr, t)
+                    }
+                }
+                "QUEUED|$baperanLastCall"
+            } catch (t: Throwable) {
+                baperanLastErr = "JSON:${t.javaClass.simpleName}:${t.message}"
+                android.util.Log.e("Baperan", baperanLastErr, t)
+                "ERR|$baperanLastErr"
             }
         }
 
         @JavascriptInterface
         fun recalibrateBaperan() {
-            runOnUiThread { baperanEngine?.requestRecalibrate() }
+            baperanLastCall = "recalib"
+            android.util.Log.i("Baperan", "bridge recalibrateBaperan()")
+            runOnUiThread {
+                try {
+                    ensureBaperanEngine()
+                    baperanEngine?.requestRecalibrate()
+                } catch (t: Throwable) {
+                    baperanLastErr = "CAL:${t.javaClass.simpleName}:${t.message}"
+                    android.util.Log.e("Baperan", baperanLastErr, t)
+                }
+            }
         }
 
         @JavascriptInterface
         fun resetBaperanPeak() {
+            baperanLastCall = "resetPeak"
             runOnUiThread { baperanEngine?.resetPeak() }
         }
 
         @JavascriptInterface
         fun simulateBaperan() {
+            baperanLastCall = "simulate"
+            android.util.Log.i("Baperan", "bridge simulateBaperan()")
             runOnUiThread {
-                ensureBaperanEngine()
-                baperanEngine?.simulateTrigger()
+                try {
+                    ensureBaperanEngine()
+                    baperanEngine?.simulateTrigger()
+                } catch (t: Throwable) {
+                    baperanLastErr = "SIM:${t.javaClass.simpleName}:${t.message}"
+                    android.util.Log.e("Baperan", baperanLastErr, t)
+                }
             }
         }
 
         @JavascriptInterface
         fun stopBaperanAlarm() {
-            runOnUiThread { stopBaperanNativeAlarm(true) }
+            baperanLastCall = "stopAlarm"
+            android.util.Log.i("Baperan", "bridge stopBaperanAlarm()")
+            runOnUiThread {
+                try {
+                    stopBaperanNativeAlarm(true)
+                } catch (t: Throwable) {
+                    baperanLastErr = "STOP:${t.javaClass.simpleName}:${t.message}"
+                    android.util.Log.e("Baperan", baperanLastErr, t)
+                }
+            }
         }
         }
 
@@ -678,7 +797,7 @@ class MainActivity : Activity(), SensorEventListener {
                         status.liveMag, status.peakMag, status.noiseFloor,
                         status.effectiveThreshold, status.staLtaRatio, status.axisHint
                     )
-                    webView.evaluateJavascript(js, null)
+                    try { webView.evaluateJavascript(js, null) } catch (_: Throwable) {}
                 }
 
                 override fun onTrigger(event: BaperanSeismicEngine.TriggerEvent) {
@@ -689,6 +808,7 @@ class MainActivity : Activity(), SensorEventListener {
                         "[%s] %.3f m/s² (STA/LTA %.1fx) • %s",
                         event.reason, event.peakMag, event.staLtaRatio, event.axisHint
                     )
+                    baperanLastTrig = msg
                     triggerBaperanNativeAlarm(msg)
                     val safeMsg = msg.replace("'", "\\'")
                     val safeReason = event.reason.replace("'", "\\'")
@@ -698,7 +818,7 @@ class MainActivity : Activity(), SensorEventListener {
                         "window.onBaperanTriggered && window.onBaperanTriggered(%.4f,'%s',%.2f,'%s','%s');",
                         event.peakMag, safeReason, event.staLtaRatio, safeAxis, safeMsg
                     )
-                    webView.evaluateJavascript(js, null)
+                    try { webView.evaluateJavascript(js, null) } catch (_: Throwable) {}
                 }
             })
         }
